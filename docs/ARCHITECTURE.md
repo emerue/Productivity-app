@@ -80,18 +80,18 @@ DECISIONS.md PLAN.md    decision log, original milestone plan
 
 ## 3. Stack
 
-| Layer      | Choice                                                                                       |
-| ---------- | -------------------------------------------------------------------------------------------- |
-| Language   | TypeScript (strict) everywhere                                                               |
-| Client     | React 18, React Router 6, Zustand 5, `idb` (IndexedDB), dnd-kit, date-fns(-tz)               |
-| PWA        | Vite 7 + `vite-plugin-pwa` (injectManifest), Workbox precaching/routing                      |
-| Styling    | Plain CSS with design tokens; light/dark; no framework                                       |
-| Server     | Node 22, Express 5, helmet, express-rate-limit, cookie-parser, bcrypt, node-cron             |
-| Validation | zod 3 schemas in `shared` (server validates every sync and import)                           |
-| Storage    | One JSON file (`store.json`) on the server; IndexedDB on each device                         |
-| Tests      | Vitest (shared, server, client projects); browser flows with Playwright (see §10)            |
-| Quality    | ESLint (typescript-eslint, react-hooks), Prettier                                            |
-| Hosting    | Vultr VPS, Ubuntu 24.04, systemd, Nginx 1.24, Let's Encrypt via certbot, `sslip.io` hostname |
+| Layer      | Choice                                                                                                           |
+| ---------- | ---------------------------------------------------------------------------------------------------------------- |
+| Language   | TypeScript (strict) everywhere                                                                                   |
+| Client     | React 18, React Router 6, Zustand 5, `idb` (IndexedDB), dnd-kit, date-fns(-tz)                                   |
+| PWA        | Vite 7 + `vite-plugin-pwa` (injectManifest), Workbox precaching/routing                                          |
+| Styling    | Plain CSS with design tokens; light/dark; no framework                                                           |
+| Server     | Node 22, Express 5, helmet, express-rate-limit, cookie-parser, bcrypt, node-cron                                 |
+| Validation | zod 3 schemas in `shared` (server validates every sync and import)                                               |
+| Storage    | One JSON file (`store.json`) on the server; IndexedDB on each device                                             |
+| Tests      | Vitest (shared, server, client projects); browser flows with Playwright (see §10)                                |
+| Quality    | ESLint (typescript-eslint, react-hooks), Prettier                                                                |
+| Hosting    | Vultr VPS, Ubuntu 24.04, systemd, Nginx 1.24, Let's Encrypt via certbot, `frog.abzurd.com.ng` (DNS at Whogohost) |
 
 ## 4. Data model
 
@@ -226,7 +226,7 @@ Server layout:
 ```
 
 - **Process:** `frog.service` (systemd), user `frog`, `127.0.0.1:3080`, `MemoryMax=300M` (about 80 MB used), sandboxed, restarts on failure. Logs: `journalctl -u frog -f`.
-- **Web:** Nginx site `frog` for `frog.45-77-62-61.sslip.io` (HTTP→HTTPS, proxy, gzip, cache rules, security headers). The other site on the box (`45-77-62-61.sslip.io`) is untouched. Certbot renews automatically.
+- **Web:** Nginx site `frog` for `frog.abzurd.com.ng` (A record `frog` → 45.77.62.61 in the Whogohost DNS for abzurd.com.ng; HTTP→HTTPS, proxy, gzip, cache rules, security headers). A second site, `frog-sslip`, keeps the old `frog.45-77-62-61.sslip.io` address serving Frog during the move (it reuses the `frog_app` upstream, so it must not redefine it); once every device uses the new address it becomes a redirect, then goes. The other sites on the box (`abzurd.com.ng`, `japa`) are untouched. Certbot renews every certificate automatically.
 - **Shared box:** the VPS also runs Python bots (`selfbot2`, `selfbot3`) in `screen`, restarted weekly by `selfbot2-restart.timer` / `selfbot3-restart.timer` (Sunday 10:00 Lagos). Frog's memory cap protects them.
 - **Server address** lives in git-ignored `deploy/deploy.env`; never commit it.
 
@@ -274,6 +274,7 @@ Token kind and parsing in `shared/src/quickadd.ts`, chip label in `QuickAdd.tsx`
 
 | Date       | Change                                                                                                                                                                                                                                          |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-10-22 | Frog served at `frog.abzurd.com.ng`; old sslip host kept by a `frog-sslip` Nginx site during the move.                                                                                                                                          |
 | 2026-10-12 | Task commands (`shared/commands.ts`), Day module (`shared/day.ts`), `shared/lists.ts`; client sync split into `syncEngine.ts` (adapters) + `sync.ts`; `lib/queries.ts`. Repeat rule enforced in `patchTask`. Drop auto-archive job clears Days. |
 | 2026-10-03 | Repeat model (`Task.repeat`, `shared/repeat.ts`, `completeRepeating`, Agenda `upcoming`). This document created.                                                                                                                                |
 | 2026-09-30 | Quick add is a `<form>`; phone sheet button submits via `requestSubmit` (fallback for iOS < 16).                                                                                                                                                |

@@ -92,6 +92,8 @@ Small calls made while building. The brief's settled decisions are not repeated 
 - **No dimming after the Frog.** Greyed rows read as disabled. The Frog card's size already says "this first".
 - **"Needs a decision" replaces two collapsed toggles.** Overdue and leftover tasks are shown (first 3 of each, then "Show all") instead of hidden behind toggles that looked like plain text. The old styles for that section lived in `screens.css`, which was never imported; it is now.
 
+- **Own domain instead of sslip.io.** Frog moved to `frog.abzurd.com.ng`: an address on a domain the client controls, instead of a hostname that depends on the third-party sslip.io resolver. The old address keeps serving Frog for a while because an installed PWA is tied to its origin: its local data and service worker live there, so each device should sync, then reinstall from the new address before the old one becomes a redirect.
+
 ## Proposed (not built)
 
 (Features that seem missing from the brief. Listed here, not built.)

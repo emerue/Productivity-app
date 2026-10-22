@@ -40,7 +40,7 @@ Frog has one user: the client. There are no teams, shared lists or other account
 
 ## Scope
 
-The first version is live at `frog.45-77-62-61.sslip.io`; the next phase finishes recurring tasks and makes the daily plan harder to miss.
+The first version is live at `frog.abzurd.com.ng`; the next phase finishes recurring tasks and makes the daily plan harder to miss.
 
 | Area               | What it covers                                                                                             | Status     |
 | ------------------ | ---------------------------------------------------------------------------------------------------------- | ---------- |
@@ -98,4 +98,4 @@ These need answers before the next phase is planned.
 - [ ] **Start screen:** should the app open on My Day or on the Agenda?
 - [ ] **Priorities:** which next-phase items matter most after recurring tasks?
 - [ ] **Reminders:** are timed reminders wanted later? They need times of day on tasks, which are out of scope today.
-- [ ] **Domain:** keep the free sslip.io address, or move to a custom subdomain?
+- [x] **Domain:** moved to `frog.abzurd.com.ng` on 22 Oct 2026.

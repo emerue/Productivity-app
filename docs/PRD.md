@@ -1,12 +1,12 @@
 # Frog: Product Requirements
 
-|                    |                                                                                                                     |
-| ------------------ | ------------------------------------------------------------------------------------------------------------------- |
-| **Owner**          | Jude Emerue                                                                                                         |
-| **Status**         | Live (single user), in active development                                                                           |
-| **Live at**        | `https://frog.45-77-62-61.sslip.io` (installable PWA)                                                               |
-| **Last updated**   | 3 Oct 2026                                                                                                          |
-| **Companion docs** | [ARCHITECTURE.md](ARCHITECTURE.md) (how it's built) · [../DECISIONS.md](../DECISIONS.md) (individual calls and why) |
+|                    |                                                                                                                         |
+| ------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| **Owner**          | Jude Emerue                                                                                                             |
+| **Status**         | Live (single user), in active development                                                                               |
+| **Live at**        | `https://frog.abzurd.com.ng` (installable PWA; the old `frog.45-77-62-61.sslip.io` address still works during the move) |
+| **Last updated**   | 3 Oct 2026                                                                                                              |
+| **Companion docs** | [ARCHITECTURE.md](ARCHITECTURE.md) (how it's built) · [../DECISIONS.md](../DECISIONS.md) (individual calls and why)     |
 
 > **Keeping this current.** Update this file in the same commit as any change to what Frog does: move a feature's status, add or change a requirement, and add a line to the [Changelog](#11-changelog). Statuses: **Live** (deployed), **Built** (merged, not deployed), **Planned**, **Idea**.
 
@@ -210,6 +210,7 @@ Newest first. One line per user-visible change; link the commit.
 
 | Date       | Change                                                                                                                                                                                                   | Commit                |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| 2026-10-22 | Frog moved to its own domain, `frog.abzurd.com.ng` (DNS at Whogohost, Let's Encrypt certificate). Reinstall the app from the new address.                                                                | Server only           |
 | 2026-10-12 | Clearer My Day, rows and Matrix: "Needs a decision" block, visible Plan button, rows say due dates and step progress in words, quadrants explain themselves. Fixed My Day styles that were never loaded. | `881fb3a`             |
 | 2026-10-12 | Drop in evening planning ends a repeat; Agenda previews use the real quadrant colour; Drop auto-archive also clears My Day. Internal restructure (task commands, Day module, sync engine) with tests.    | `e040871`             |
 | 2026-10-03 | Repeating tasks (picker, tokens, auto next, Agenda previews). PRD and architecture docs.                                                                                                                 | `e040871`             |
