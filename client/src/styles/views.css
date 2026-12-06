@@ -550,3 +550,237 @@
 .actions__repeat > .choice__label {
   padding-top: 10px;
 }
+
+/* ---------------------------------------------------------------------------
+   Focus lists: groups, drag handle, goal banner, My Day strip, settings sheet
+   ------------------------------------------------------------------------ */
+
+.list-index__group {
+  margin: 20px 0 4px;
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+}
+
+.list-index__toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 44px;
+  margin-bottom: 0;
+}
+
+.list-index__toggle-chevron {
+  transition: transform 160ms ease-out;
+}
+
+.list-index__toggle[aria-expanded='true'] .list-index__toggle-chevron {
+  transform: rotate(90deg);
+}
+
+.list-index__item--focus {
+  position: relative;
+  display: flex;
+  align-items: center;
+  background: var(--paper);
+}
+
+.list-index__item--focus .list-index__row {
+  flex: 1;
+  min-width: 0;
+}
+
+.list-index__item--focus[data-dragging] {
+  z-index: 2;
+  box-shadow: 0 6px 16px -10px rgb(0 0 0 / 0.4);
+}
+
+.list-index__grip {
+  margin-left: -10px;
+  color: var(--ink-3);
+  cursor: grab;
+  touch-action: none;
+}
+
+.sidebar__group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-height: 36px;
+  margin-top: 12px;
+  padding: 0 12px;
+  color: var(--ink-3);
+  font-size: var(--fs-meta);
+  font-weight: 600;
+}
+
+.sidebar__group-count {
+  font-weight: 400;
+}
+
+.sidebar__group-chevron {
+  margin-left: auto;
+  transition: transform 160ms ease-out;
+}
+
+.sidebar__group[aria-expanded='true'] .sidebar__group-chevron {
+  transform: rotate(90deg);
+}
+
+.sidebar__lists--other {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+
+/* Goal banner above a list's tasks */
+.goal-banner {
+  margin: 12px 0 4px;
+  padding: 12px 14px;
+  border-radius: var(--radius-btn);
+  background: var(--frog-tint);
+}
+
+.goal-banner p {
+  margin: 0;
+}
+
+.goal-banner__goal {
+  font-weight: 600;
+}
+
+.goal-banner__why {
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+}
+
+.goal-banner__left {
+  margin-top: 6px;
+  color: var(--frog);
+  font-size: var(--fs-meta);
+  font-weight: 500;
+}
+
+.goal-banner[data-ended] .goal-banner__left {
+  color: var(--danger);
+}
+
+/* My Day: one compact line per focus list */
+.focus-strip {
+  margin: 8px 0 4px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-btn);
+}
+
+.focus-strip ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.focus-strip li + li {
+  border-top: 1px solid var(--line);
+}
+
+.focus-strip__row {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-height: 40px;
+  padding: 10px 12px;
+  color: inherit;
+  font-size: var(--fs-meta);
+  text-decoration: none;
+}
+
+.focus-strip__row:hover {
+  background: color-mix(in srgb, var(--line) 40%, transparent);
+}
+
+.focus-strip__name {
+  flex: none;
+  max-width: 40%;
+  overflow: hidden;
+  font-weight: 600;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.focus-strip__goal {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--ink-2);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.focus-strip__left {
+  flex: none;
+  color: var(--frog);
+  font-weight: 500;
+}
+
+.focus-strip__row[data-ended] .focus-strip__left {
+  color: var(--danger);
+}
+
+/* List settings sheet */
+.list-settings {
+  display: grid;
+  gap: 14px;
+}
+
+.list-settings .modal-title {
+  margin-bottom: 0;
+}
+
+.list-settings__field {
+  display: grid;
+  gap: 6px;
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+}
+
+.list-settings__field .field {
+  color: var(--ink);
+  font-size: var(--fs-body);
+}
+
+.list-settings__focus {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.list-settings__focus strong {
+  display: block;
+  font-weight: 500;
+}
+
+.list-settings__hint {
+  color: var(--ink-2);
+  font-size: var(--fs-meta);
+}
+
+.list-settings__dates {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.list-settings__error {
+  margin: 0;
+  color: var(--danger);
+  font-size: var(--fs-meta);
+}
+
+.dialog:has(.list-settings) {
+  max-width: 420px;
+  max-height: calc(100dvh - 2 * var(--gutter));
+  overflow-y: auto;
+}

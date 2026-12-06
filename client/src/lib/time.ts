@@ -82,3 +82,14 @@ export function formatClock(iso: string, timezone: string): string {
 }
 
 export { addDays };
+
+/** "25 days left", "1 day left", "Ends today", "Ended yesterday", "Ended 5 days ago"; null without an end. */
+export function periodLeft(periodEnd: DateStr | null | undefined, today: DateStr): string | null {
+  if (!periodEnd) return null;
+  const n = diffDays(periodEnd, today);
+  if (n > 1) return `${n} days left`;
+  if (n === 1) return '1 day left';
+  if (n === 0) return 'Ends today';
+  if (n === -1) return 'Ended yesterday';
+  return `Ended ${-n} days ago`;
+}

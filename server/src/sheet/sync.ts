@@ -4,10 +4,10 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { writeFileAtomic } from '../store/atomic.js';
 import type { ChangeListener, Logger, StoreManager } from '../store/manager.js';
-import { taskRow } from './rows.js';
+import { listRow, taskRow } from './rows.js';
 
 /**
- * One-way sync of tasks to a Google Sheet through an Apps Script web app.
+ * One-way sync of tasks and lists to a Google Sheet through an Apps Script web app.
  *
  * Changed task ids (from any device's sync, the nightly jobs or an import) go
  * into a queue that is saved to `sheet-queue.json`, so nothing is lost on a
@@ -44,13 +44,13 @@ export interface SheetStatus {
   nextAttemptAt: string | null;
 }
 
-interface QueueFile {
-  version: 1;
-  tasks: string[];
-}
+type Kind = 'tasks' | 'lists';
+
+/** v1 (tasks only) is still read, so an upgrade never drops queued tasks. */
+type QueueFile = { version: 1; tasks: string[] } | { version: 2; items: string[] };
 
 export class SheetSync {
-  /** Task id → edit counter, so an id re-queued mid-send isn't dropped on success. */
+  /** `tasks:<id>` / `lists:<id>` → edit counter, so a key re-queued mid-send isn't dropped on success. */
   private readonly pending = new Map<string, number>();
   private seq = 0;
   private timer: NodeJS.Timeout | null = null;
@@ -107,10 +107,10 @@ export class SheetSync {
   // -------------------------------------------------------------------------
   // Queue
 
-  enqueue(ids: Iterable<string>): number {
+  enqueue(ids: Iterable<string>, kind: Kind = 'tasks'): number {
     let added = 0;
     for (const id of ids) {
-      this.pending.set(id, ++this.seq);
+      this.pending.set(`${kind}:${id}`, ++this.seq);
       added++;
     }
     if (added > 0) {
@@ -120,9 +120,15 @@ export class SheetSync {
     return added;
   }
 
-  /** Full resync: every task the store still holds. */
+  /** Full resync: every task and list the store still holds. Returns the task count. */
   enqueueAll(): number {
+    this.enqueueLists();
     return this.enqueue(Object.keys(this.o.manager.store.tasks));
+  }
+
+  /** Every list: open/done counts and display order depend on the others. */
+  private enqueueLists(): void {
+    this.enqueue(Object.keys(this.o.manager.store.lists), 'lists');
   }
 
   private openTaskIds(): string[] {
@@ -136,14 +142,17 @@ export class SheetSync {
     switch (kind) {
       case 'tasks':
         this.enqueue([key]);
+        this.enqueueLists(); // its list's counts (and the old list's, after a move)
         break;
       case 'lists':
-        // A rename changes the tags column of every task in the list.
+        // A rename changes the tags column of every task in the list; focus
+        // or order changes move every list's position.
         this.enqueue(
           Object.values(store.tasks)
             .filter((t) => t.listId === key)
             .map((t) => t.id),
         );
+        this.enqueueLists();
         break;
       case 'days':
         // My Day changed: refresh in_my_day. Removals don't touch the task, so
@@ -171,7 +180,8 @@ export class SheetSync {
     if (!existsSync(this.queueFile)) return;
     try {
       const data = JSON.parse(await readFile(this.queueFile, 'utf8')) as QueueFile;
-      for (const id of data.tasks ?? []) this.pending.set(id, ++this.seq);
+      const keys = data.version === 2 ? data.items : (data.tasks ?? []).map((id) => `tasks:${id}`);
+      for (const key of keys) this.pending.set(key, ++this.seq);
     } catch (err) {
       // A corrupt queue only costs a resync; never block startup on it.
       this.o.logger.error('Sheet queue unreadable; use "Sync all to Sheet"', err);
@@ -179,7 +189,7 @@ export class SheetSync {
   }
 
   private persist(): Promise<void> {
-    const data: QueueFile = { version: 1, tasks: [...this.pending.keys()] };
+    const data: QueueFile = { version: 2, items: [...this.pending.keys()] };
     this.persistChain = this.persistChain
       .then(() => writeFileAtomic(this.queueFile, JSON.stringify(data)))
       .catch((err: unknown) => this.o.logger.error('Failed to save sheet queue', err));
@@ -217,12 +227,21 @@ export class SheetSync {
       const now = this.o.now();
       // A task purged from the store (30-day tombstone expiry) already shows
       // as deleted in the sheet; there's nothing left to send for it.
-      const rows = batch
-        .map(([id]) => store.tasks[id])
+      const ids = (kind: Kind) =>
+        batch
+          .filter(([key]) => key.startsWith(`${kind}:`))
+          .map(([key]) => key.slice(kind.length + 1));
+      const taskRows = ids('tasks')
+        .map((id) => store.tasks[id])
         .filter((t): t is NonNullable<typeof t> => t !== undefined)
         .map((t) => taskRow(t, store, now));
+      const listRows = ids('lists')
+        .map((id) => store.lists[id])
+        .filter((l): l is NonNullable<typeof l> => l !== undefined)
+        .map((l) => listRow(l, store));
       try {
-        if (rows.length > 0) await this.post({ kind: 'tasks', rows });
+        if (taskRows.length > 0) await this.post({ kind: 'tasks', rows: taskRows });
+        if (listRows.length > 0) await this.post({ kind: 'lists', rows: listRows });
       } catch (err) {
         this.failures++;
         const message = err instanceof Error ? err.message : String(err);
@@ -245,7 +264,7 @@ export class SheetSync {
     }
   }
 
-  private async post(payload: { kind: 'tasks'; rows: unknown[] }): Promise<void> {
+  private async post(payload: { kind: Kind; rows: unknown[] }): Promise<void> {
     const res = await this.o.fetchFn(this.o.url, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },

@@ -3,7 +3,7 @@
  * set the Script Property FROG_SECRET, then deploy as a web app
  * (Execute as: Me, Who has access: Anyone). Steps: deploy/google-sheet/README.md.
  *
- * The Frog server POSTs JSON: { secret, kind: "tasks", rows: [ { task_id, title, … } ] }
+ * The Frog server POSTs JSON: { secret, kind: "tasks" | "lists", rows: [ { task_id, … } ] }
  * (one task may also be sent as { row: {…} }). Rows are upserted by key: an existing
  * row is replaced, a new one appended. Rows are never removed; a deleted task
  * arrives with deleted = true. Replies are JSON { ok, … } (Apps Script can't set
@@ -30,6 +30,24 @@ var SHEETS = {
     ],
     dates: ['due_date'],
     times: ['created_at', 'completed_at', 'updated_at'],
+  },
+  lists: {
+    name: 'Lists',
+    key: 'list_id',
+    columns: [
+      'list_id',
+      'name',
+      'focus',
+      'goal',
+      'why',
+      'period_end',
+      'open_tasks',
+      'done_this_period',
+      'deleted',
+      'order',
+    ],
+    dates: ['period_end'],
+    times: [],
   },
 };
 
@@ -140,51 +158,71 @@ function reply(obj) {
  */
 function setupDashboard() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  var tasks = ss.getSheetByName('Tasks') || ss.insertSheet('Tasks');
-  if (tasks.getLastRow() === 0) {
-    tasks.getRange(1, 1, 1, SHEETS.tasks.columns.length).setValues([SHEETS.tasks.columns]);
-    tasks.setFrozenRows(1);
+  for (var kind in SHEETS) {
+    var spec = SHEETS[kind];
+    var sheet = ss.getSheetByName(spec.name) || ss.insertSheet(spec.name);
+    if (sheet.getLastRow() === 0) {
+      sheet.getRange(1, 1, 1, spec.columns.length).setValues([spec.columns]);
+      sheet.setFrozenRows(1);
+    }
   }
   var dash = ss.getSheetByName('Dashboard') || ss.insertSheet('Dashboard', 0);
   dash.clear();
   var cells = dashboardFormulas();
   for (var a1 in cells) dash.getRange(a1).setFormula(cells[a1]);
-  dash.getRangeList(['A3', 'D3', 'G3', 'K3']).setFontWeight('bold');
+  dash.getRangeList(['A3', 'G3', 'J3', 'M3', 'Q3']).setFontWeight('bold');
+  dash.getRange('A4:E4').setFontWeight('bold');
   dash.getRange('A1').setFontSize(14).setFontWeight('bold');
 }
 
-/** Cell → formula (en-US syntax, as Apps Script requires). Each block spills downwards. */
+/**
+ * Cell → formula (en-US syntax, as Apps Script requires). Blocks sit side by
+ * side and spill downwards: Focus lists (A–E), open per list (G–H), this week
+ * (J–K), overdue (M–O), Acecore (Q–T).
+ */
 function dashboardFormulas() {
   var live = 'Tasks!I2:I=FALSE';
   return {
     A1: '="Frog dashboard"',
     A2: '="Updated "&TEXT(NOW(),"ddd d mmm, HH:mm")',
 
-    A3: '="Open tasks per list"',
-    A4:
+    A3: '="Focus lists"',
+    A4: '="List"',
+    B4: '="Goal"',
+    C4: '="Days left"',
+    D4: '="Open"',
+    E4: '="Done this period"',
+    // One row per live focus list in Frog's order; days left = period end − today.
+    A5:
+      '=IFERROR(ARRAYFORMULA(CHOOSECOLS(SORT(FILTER({Lists!B2:B,Lists!D2:D,' +
+      'IF(Lists!F2:F="","",Lists!F2:F-TODAY()),Lists!G2:G,Lists!H2:H,Lists!J2:J},' +
+      'Lists!C2:C=TRUE,Lists!I2:I=FALSE),6,TRUE),1,2,3,4,5)),"No focus lists yet")',
+
+    G3: '="Open tasks per list"',
+    G4:
       "=IFERROR(QUERY(Tasks!A1:L,\"select C, count(A) where D = 'open' and I = false " +
       "group by C order by count(A) desc label C 'List', count(A) 'Open'\",1),\"No open tasks\")",
 
-    D3: '="This week"',
-    D4: '="Completed"',
-    E4:
+    J3: '="This week"',
+    J4: '="Completed"',
+    K4:
       '=COUNTIFS(Tasks!D2:D,"done",Tasks!I2:I,FALSE,' +
       'Tasks!G2:G,">="&(TODAY()-WEEKDAY(TODAY(),3)))',
-    D5: '="Overdue"',
-    E5: '=COUNTIFS(Tasks!D2:D,"open",Tasks!I2:I,FALSE,Tasks!E2:E,"<"&TODAY())',
-    D6: '="In My Day"',
-    E6: '=COUNTIFS(Tasks!L2:L,TRUE)',
-    D7: '="Open"',
-    E7: '=COUNTIFS(Tasks!D2:D,"open",Tasks!I2:I,FALSE)',
+    J5: '="Overdue"',
+    K5: '=COUNTIFS(Tasks!D2:D,"open",Tasks!I2:I,FALSE,Tasks!E2:E,"<"&TODAY())',
+    J6: '="In My Day"',
+    K6: '=COUNTIFS(Tasks!L2:L,TRUE)',
+    J7: '="Open"',
+    K7: '=COUNTIFS(Tasks!D2:D,"open",Tasks!I2:I,FALSE)',
 
-    G3: '="Overdue tasks"',
-    G4:
+    M3: '="Overdue tasks"',
+    M4:
       '=IFERROR(SORT(FILTER({Tasks!B2:B,Tasks!C2:C,Tasks!E2:E},Tasks!D2:D="open",' +
       live +
       ',Tasks!E2:E<>"",Tasks!E2:E<TODAY()),3,TRUE),"No overdue tasks")',
 
-    K3: '="Acecore"',
-    K4:
+    Q3: '="Acecore"',
+    Q4:
       '=IFERROR(SORT(FILTER({Tasks!B2:B,Tasks!D2:D,Tasks!E2:E,Tasks!J2:J},Tasks!C2:C="Acecore",' +
       live +
       '),2,FALSE,3,TRUE),"No Acecore tasks yet")',

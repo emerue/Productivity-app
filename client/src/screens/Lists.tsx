@@ -1,12 +1,30 @@
-import { isOpen } from '@frog/shared';
+import {
+  closestCenter,
+  DndContext,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  type DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import { groupLists, isOpen, type List } from '@frog/shared';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ChevronRight, SearchIcon } from '../components/Icons';
+import { ChevronRight, GripIcon, SearchIcon } from '../components/Icons';
 import { QuickAddInline } from '../components/QuickAdd';
 import { TaskRow } from '../components/TaskRow';
-import { createList, liveLists } from '../data/actions';
+import { createList, reorderFocusLists } from '../data/actions';
 import { useData } from '../data/store';
 import { useVisibleTasks } from '../lib/keyboard';
+import { useOtherListsOpen } from '../lib/listGroups';
 import { searchTasks } from '../lib/queries';
 import { useToday } from '../lib/time';
 
@@ -67,10 +85,78 @@ function SearchResults({ query }: { query: string }) {
   );
 }
 
+function ListLink({ list, count }: { list: List; count: number }) {
+  return (
+    <Link to={`/lists/${list.id}`} className="list-index__row">
+      <span className="list-index__name">{list.name}</span>
+      <span className="list-index__count num">{count}</span>
+      <ChevronRight className="list-index__chevron" />
+    </Link>
+  );
+}
+
+/** A focus list with a drag handle (the handle alone drags, so scrolling stays free). */
+function SortableFocusRow({ list, count }: { list: List; count: number }) {
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+    id: list.id,
+  });
+  return (
+    <li
+      ref={setNodeRef}
+      className="list-index__item list-index__item--focus"
+      data-dragging={isDragging || undefined}
+      style={{ transform: CSS.Transform.toString(transform), transition }}
+    >
+      <button
+        className="icon-btn list-index__grip"
+        aria-label={`Reorder ${list.name}`}
+        {...attributes}
+        {...listeners}
+      >
+        <GripIcon />
+      </button>
+      <ListLink list={list} count={count} />
+    </li>
+  );
+}
+
+function FocusLists({ lists, counts }: { lists: List[]; counts: Record<string, number> }) {
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }),
+  );
+  const ids = lists.map((l) => l.id);
+  const onDragEnd = ({ active, over }: DragEndEvent) => {
+    if (!over || active.id === over.id) return;
+    const from = ids.indexOf(String(active.id));
+    const to = ids.indexOf(String(over.id));
+    if (from >= 0 && to >= 0) reorderFocusLists(arrayMove(ids, from, to));
+  };
+  return (
+    <section aria-labelledby="focus-lists-title">
+      <h2 className="list-index__group" id="focus-lists-title">
+        Focus
+      </h2>
+      <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={onDragEnd}>
+        <SortableContext items={ids} strategy={verticalListSortingStrategy}>
+          <ul className="list-index list-index--focus">
+            {lists.map((l) => (
+              <SortableFocusRow key={l.id} list={l} count={counts[l.id] ?? 0} />
+            ))}
+          </ul>
+        </SortableContext>
+      </DndContext>
+    </section>
+  );
+}
+
 export function ListsScreen() {
   const [query, setQuery] = useState('');
   const lists = useData((s) => s.lists);
   const tasks = useData((s) => s.tasks);
+
+  const { focus, other } = groupLists(lists);
+  const [othersOpen, setOthersOpen] = useOtherListsOpen();
 
   const counts = useMemo(() => {
     const c: Record<string, number> = {};
@@ -112,17 +198,29 @@ export function ListsScreen() {
         <SearchResults query={query} />
       ) : (
         <>
-          <ul className="list-index">
-            {liveLists(lists).map((l) => (
-              <li key={l.id}>
-                <Link to={`/lists/${l.id}`} className="list-index__row">
-                  <span className="list-index__name">{l.name}</span>
-                  <span className="list-index__count num">{counts.byList[l.id] ?? 0}</span>
-                  <ChevronRight className="list-index__chevron" />
-                </Link>
-              </li>
-            ))}
-          </ul>
+          {focus.length > 0 && <FocusLists lists={focus} counts={counts.byList} />}
+          {focus.length > 0 && other.length > 0 && (
+            <button
+              className="list-index__group list-index__toggle"
+              aria-expanded={othersOpen}
+              aria-controls="other-lists"
+              onClick={() => setOthersOpen(!othersOpen)}
+            >
+              <span>
+                Other lists <span className="num">({other.length})</span>
+              </span>
+              <ChevronRight className="list-index__toggle-chevron" />
+            </button>
+          )}
+          {(focus.length === 0 || othersOpen) && other.length > 0 && (
+            <ul className="list-index" id="other-lists">
+              {other.map((l) => (
+                <li key={l.id}>
+                  <ListLink list={l} count={counts.byList[l.id] ?? 0} />
+                </li>
+              ))}
+            </ul>
+          )}
           <NewList />
           <ul className="list-index list-index--closed">
             <li>

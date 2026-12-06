@@ -231,6 +231,16 @@ export function renameList(id: string, name: string): void {
 }
 
 /** Deletes a list, moving its tasks (open and closed) to `moveTo`. */
+/** Name, focus flag, goal, why and period (list settings). */
+export function updateListDetails(id: string, patch: commands.ListDetails): void {
+  run((s, c) => commands.updateListDetails(s, c, id, patch));
+}
+
+/** New order for the focus lists (drag on the Lists screen). */
+export function reorderFocusLists(orderedIds: string[]): void {
+  run((s, c) => commands.reorderFocusLists(s, c, orderedIds));
+}
+
 export function deleteList(id: string, moveTo: string | null): void {
   if (run((s, c) => commands.deleteList(s, c, id, moveTo))) showToast('List deleted');
 }

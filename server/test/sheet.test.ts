@@ -1,5 +1,5 @@
 import { newTask, type Day, type SyncRequest, type Task } from '@frog/shared';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
 import { describe, expect, it } from 'vitest';
 import { loadConfig } from '../src/config.js';
-import { isArchivedCompletion, taskRow } from '../src/sheet/rows.js';
+import { isArchivedCompletion, listRow, taskRow } from '../src/sheet/rows.js';
 import { SheetSync } from '../src/sheet/sync.js';
 import type { StoreManager } from '../src/store/manager.js';
 import { openManager, quietLogger, startServer, tempDir } from './helpers.js';
@@ -40,6 +40,10 @@ function fakeScript(reply: () => Response | Promise<Response> = () => Response.j
   }) as unknown as typeof fetch;
   return { calls, fetchFn };
 }
+
+/** Sends of one kind (task changes also send the lists, for their counts). */
+const ofKind = (calls: { kind: string; rows: Record<string, unknown>[] }[], kind: string) =>
+  calls.filter((c) => c.kind === kind);
 
 async function startSheet(manager: StoreManager, fetchFn: typeof fetch, dataDir?: string) {
   return SheetSync.start({
@@ -138,12 +142,13 @@ describe('SheetSync', () => {
     const a = task(m, 'A');
     const b = task(m, 'B');
     push(m, { tasks: [a, b] });
-    expect(sheet.status().pending).toBe(2);
+    expect(sheet.status().pending).toBeGreaterThanOrEqual(2);
     await sheet.flush();
-    expect(calls).toHaveLength(1);
-    expect(calls[0]!.secret).toBe('s'.repeat(32));
-    expect(calls[0]!.kind).toBe('tasks');
-    expect(calls[0]!.rows.map((r) => r.title).sort()).toEqual(['A', 'B']);
+    const sent = ofKind(calls, 'tasks');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.secret).toBe('s'.repeat(32));
+    expect(sent[0]!.rows.map((r) => r.title).sort()).toEqual(['A', 'B']);
+    expect(ofKind(calls, 'lists')).toHaveLength(1); // counts changed
     expect(sheet.status()).toMatchObject({ pending: 0, lastError: null });
     await sheet.stop();
   });
@@ -159,13 +164,13 @@ describe('SheetSync', () => {
     const sheet = await startSheet(m, fetchFn);
     push(m, { tasks: [task(m, 'A')] });
     await sheet.flush();
-    expect(sheet.status().pending).toBe(1);
+    expect(sheet.status().pending).toBeGreaterThan(0);
     expect(sheet.status().lastError).toMatch(/Who has access: Anyone/);
     expect(sheet.status().nextAttemptAt).not.toBeNull();
     fail = false;
     await sheet.flush();
     expect(sheet.status()).toMatchObject({ pending: 0, lastError: null });
-    expect(calls).toHaveLength(2);
+    expect(ofKind(calls, 'tasks')).toHaveLength(2); // the failed send, then the retry
     await sheet.stop();
   });
 
@@ -176,7 +181,7 @@ describe('SheetSync', () => {
     push(m, { tasks: [task(m, 'A')] });
     await sheet.flush();
     expect(sheet.status().lastError).toBe('Apps Script refused: Unauthorized');
-    expect(sheet.status().pending).toBe(1);
+    expect(sheet.status().pending).toBeGreaterThan(0);
     await sheet.stop();
   });
 
@@ -192,9 +197,9 @@ describe('SheetSync', () => {
 
     const up = fakeScript();
     const second = await startSheet(m, up.fetchFn, dir);
-    expect(second.status().pending).toBe(1);
+    expect(second.status().pending).toBeGreaterThan(0);
     await second.flush();
-    expect(up.calls[0]!.rows[0]!.title).toBe('A');
+    expect(ofKind(up.calls, 'tasks')[0]!.rows[0]!.title).toBe('A');
     await second.stop();
   });
 
@@ -204,7 +209,9 @@ describe('SheetSync', () => {
     const gate = new Promise<void>((r) => (release = r));
     const titles: string[] = [];
     const fetchFn = (async (_u: string, init: RequestInit) => {
-      titles.push(JSON.parse(String(init.body)).rows[0].title);
+      const body = JSON.parse(String(init.body));
+      if (body.kind !== 'tasks') return Response.json({ ok: true });
+      titles.push(body.rows[0].title);
       if (titles.length === 1) await gate;
       return Response.json({ ok: true });
     }) as unknown as typeof fetch;
@@ -234,7 +241,10 @@ describe('SheetSync', () => {
     const heirs = m.store.lists[listId(m, 'Heirs')]!;
     push(m, { lists: [{ ...heirs, name: 'Heirs Tech', updatedAt: '2026-12-06T10:00:02.000Z' }] });
     await sheet.flush();
-    expect(calls.at(-1)!.rows[0]).toMatchObject({ title: 'A', tags: 'Heirs Tech' });
+    expect(ofKind(calls, 'tasks').at(-1)!.rows[0]).toMatchObject({
+      title: 'A',
+      tags: 'Heirs Tech',
+    });
 
     push(m, {
       days: [
@@ -250,7 +260,7 @@ describe('SheetSync', () => {
       ],
     });
     await sheet.flush();
-    expect(calls.at(-1)!.rows[0]).toMatchObject({ title: 'A', in_my_day: true });
+    expect(ofKind(calls, 'tasks').at(-1)!.rows[0]).toMatchObject({ title: 'A', in_my_day: true });
     await sheet.stop();
   });
 
@@ -262,7 +272,93 @@ describe('SheetSync', () => {
     await sheet.flush();
     expect(sheet.enqueueAll()).toBe(3);
     await sheet.flush();
-    expect(calls.at(-1)!.rows).toHaveLength(3);
+    expect(ofKind(calls, 'tasks').at(-1)!.rows).toHaveLength(3);
+    expect(ofKind(calls, 'lists').at(-1)!.rows.length).toBe(Object.keys(m.store.lists).length);
+    await sheet.stop();
+  });
+});
+
+describe('listRow', () => {
+  it('maps a focus list with its goal, counts and place', async () => {
+    const m = await openManager();
+    const id = listId(m, 'Siren');
+    const siren = m.store.lists[id]!;
+    push(m, {
+      lists: [
+        {
+          ...siren,
+          focus: true,
+          goal: 'Launch beta',
+          why: 'First paying users',
+          periodStart: '2026-12-01',
+          periodEnd: '2026-12-31',
+          updatedAt: '2026-12-06T10:00:01.000Z',
+        },
+      ],
+      tasks: [
+        { ...newTask({ title: 'open', listId: id }, NOW.toISOString()) },
+        {
+          ...newTask({ title: 'done', listId: id }, NOW.toISOString()),
+          status: 'done',
+          completedAt: '2026-12-03T10:00:00.000Z',
+        },
+      ],
+    });
+    expect(listRow(m.store.lists[id]!, m.store)).toEqual({
+      list_id: id,
+      name: 'Siren',
+      focus: true,
+      goal: 'Launch beta',
+      why: 'First paying users',
+      period_end: '2026-12-31',
+      open_tasks: 1,
+      done_this_period: 1,
+      deleted: false,
+      order: 1, // focus lists come first
+    });
+    const heirs = m.store.lists[listId(m, 'Heirs')]!;
+    expect(listRow(heirs, m.store)).toMatchObject({
+      focus: false,
+      done_this_period: null,
+      order: 2,
+    });
+  });
+
+  it('marks a deleted list and gives it no place', async () => {
+    const m = await openManager();
+    const l = m.store.lists[listId(m, 'Siren')]!;
+    const row = listRow({ ...l, deleted: true, deletedAt: NOW.toISOString() }, m.store);
+    expect(row).toMatchObject({ deleted: true, order: null });
+  });
+});
+
+describe('SheetSync lists', () => {
+  it('sends every list when focus or order changes', async () => {
+    const m = await openManager();
+    const { calls, fetchFn } = fakeScript();
+    const sheet = await startSheet(m, fetchFn);
+    const siren = m.store.lists[listId(m, 'Siren')]!;
+    push(m, { lists: [{ ...siren, focus: true, updatedAt: '2026-12-06T10:00:01.000Z' }] });
+    await sheet.flush();
+    const rows = ofKind(calls, 'lists').at(-1)!.rows;
+    expect(rows).toHaveLength(Object.keys(m.store.lists).length);
+    expect(rows.find((r) => r.name === 'Siren')).toMatchObject({ focus: true, order: 1 });
+    await sheet.stop();
+  });
+
+  it('reads a queue file written before lists were synced', async () => {
+    const dir = await tempDir();
+    const m = await openManager();
+    const t = task(m, 'Queued before the upgrade');
+    push(m, { tasks: [t] });
+    writeFileSync(
+      path.join(dir, 'sheet-queue.json'),
+      JSON.stringify({ version: 1, tasks: [t.id] }),
+    );
+    const { calls, fetchFn } = fakeScript();
+    const sheet = await startSheet(m, fetchFn, dir);
+    await sheet.flush();
+    expect(ofKind(calls, 'tasks')[0]!.rows[0]!.title).toBe('Queued before the upgrade');
     await sheet.stop();
   });
 });
@@ -424,12 +520,42 @@ describe('Apps Script', () => {
     expect(s.grid[1]![6]).toBe(''); // completed_at null
   });
 
+  it('upserts lists by list_id with period_end as a date', () => {
+    const s = loadScript();
+    const secret = 'x'.repeat(32);
+    const list = {
+      list_id: 'l_1',
+      name: 'Acecore',
+      focus: true,
+      goal: 'Ship',
+      why: 'Users',
+      period_end: '2026-12-31',
+      open_tasks: 3,
+      done_this_period: 2,
+      deleted: false,
+      order: 1,
+    };
+    expect(s.post({ secret, kind: 'lists', rows: [list] })).toMatchObject({
+      ok: true,
+      appended: 1,
+    });
+    expect(s.post({ secret, kind: 'lists', rows: [{ ...list, open_tasks: 2 }] })).toMatchObject({
+      ok: true,
+      updated: 1,
+    });
+    expect(s.grid[0]![0]).toBe('list_id');
+    expect(s.grid[1]![5]).toBe('DATE(2026-12-31)');
+    expect(s.grid[1]![6]).toBe(2);
+  });
+
   it('builds dashboard formulas for every block the brief asks for', () => {
     const { ctx } = loadScript();
     const f = (ctx.dashboardFormulas as () => Record<string, string>)();
-    expect(f.A4).toContain('group by C'); // open per list
-    expect(f.E4).toContain('"done"'); // completed this week
-    expect(f.E5).toContain('"<"&TODAY()'); // overdue
-    expect(f.K4).toContain('"Acecore"'); // Acecore view
+    expect(f.A5).toContain('Lists!C2:C=TRUE'); // one row per focus list
+    expect(f.A5).toContain('Lists!F2:F-TODAY()'); // days left
+    expect(f.G4).toContain('group by C'); // open per list
+    expect(f.K4).toContain('"done"'); // completed this week
+    expect(f.K5).toContain('"<"&TODAY()'); // overdue
+    expect(f.Q4).toContain('"Acecore"'); // Acecore view
   });
 });

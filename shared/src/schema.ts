@@ -27,6 +27,14 @@ export const ListSchema = z.object({
   id: ListId,
   name: z.string().trim().min(1).max(80),
   order: z.number().finite(),
+  // Focus lists (all optional, so older stores and clients stay valid).
+  /** Shown first, in `order`, and as a strip on My Day. */
+  focus: z.boolean().optional(),
+  goal: z.string().trim().max(120).nullable().optional(),
+  why: z.string().trim().max(160).nullable().optional(),
+  /** "Done this period" counts from here; set when focus is turned on. */
+  periodStart: dateStr.nullable().optional(),
+  periodEnd: dateStr.nullable().optional(),
   updatedAt: isoDateTime,
   rev,
   deleted: z.boolean().optional(),

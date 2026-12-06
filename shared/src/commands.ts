@@ -1,7 +1,7 @@
 import type { DateStr } from './dates.js';
 import { addToDay, becameFull, dayOf, daysWithout, planDay, setFrog, withoutTask } from './day.js';
 import { newId } from './ids.js';
-import { liveLists, nextListOrder, pickList } from './lists.js';
+import { groupLists, liveLists, nextListOrder, pickList } from './lists.js';
 import { dueConflict, quadrantOf, type Quadrant, type UrgencyContext } from './quadrant.js';
 import type { QuickAddResult } from './quickadd.js';
 import { makeRepeat, type RepeatRule } from './repeat.js';
@@ -451,6 +451,70 @@ export function renameList(s: Snapshot, c: Clock, id: string, name: string): Com
   const trimmed = name.trim();
   if (!list || !trimmed || list.name === trimmed) return null;
   return { edit: { lists: [{ ...list, name: trimmed, updatedAt: c.now }] } };
+}
+
+/** What the list settings sheet edits. Empty text clears a field. */
+export interface ListDetails {
+  name?: string;
+  focus?: boolean;
+  goal?: string | null;
+  why?: string | null;
+  periodStart?: DateStr | null;
+  periodEnd?: DateStr | null;
+}
+
+/**
+ * Edits a list's name and focus details. Turning focus on starts the period
+ * today unless a start is given (or already set).
+ */
+export function updateListDetails(
+  s: Snapshot,
+  c: Clock,
+  id: string,
+  patch: ListDetails,
+): CommandResult | null {
+  const list = s.lists[id];
+  if (!list || list.deleted) return null;
+  const text = (v: string | null | undefined, max: number) =>
+    v === undefined ? undefined : (v ?? '').trim().slice(0, max) || null;
+  const name = patch.name === undefined ? list.name : patch.name.trim().slice(0, 80) || list.name;
+  const next: List = {
+    ...list,
+    name,
+    ...(patch.focus !== undefined ? { focus: patch.focus } : {}),
+    ...(patch.goal !== undefined ? { goal: text(patch.goal, 120) } : {}),
+    ...(patch.why !== undefined ? { why: text(patch.why, 160) } : {}),
+    ...(patch.periodStart !== undefined ? { periodStart: patch.periodStart || null } : {}),
+    ...(patch.periodEnd !== undefined ? { periodEnd: patch.periodEnd || null } : {}),
+  };
+  if (next.focus && !list.focus && !next.periodStart) next.periodStart = c.today;
+  const same = (k: keyof List) => (next[k] ?? null) === (list[k] ?? null);
+  if ((['name', 'focus', 'goal', 'why', 'periodStart', 'periodEnd'] as const).every(same)) {
+    return null;
+  }
+  return { edit: { lists: [{ ...next, updatedAt: c.now }] } };
+}
+
+/**
+ * Puts focus lists in the given order. Focus lists take the first `order`
+ * slots, the others keep theirs after; only lists whose `order` changed are
+ * rewritten.
+ */
+export function reorderFocusLists(
+  s: Snapshot,
+  c: Clock,
+  orderedIds: string[],
+): CommandResult | null {
+  const { focus, other } = groupLists(s.lists);
+  const focusIds = new Set(focus.map((l) => l.id));
+  const wanted = orderedIds.filter((id) => focusIds.has(id));
+  const rest = focus.filter((l) => !wanted.includes(l.id)).map((l) => l.id);
+  const sequence = [...wanted, ...rest, ...other.map((l) => l.id)];
+  const lists = sequence
+    .map((id, order) => ({ list: s.lists[id]!, order }))
+    .filter(({ list, order }) => list.order !== order)
+    .map(({ list, order }) => ({ ...list, order, updatedAt: c.now }));
+  return lists.length > 0 ? { edit: { lists } } : null;
 }
 
 /**

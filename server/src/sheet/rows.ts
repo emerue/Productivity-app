@@ -1,9 +1,12 @@
 import {
-  COMPLETED_ARCHIVE_DAYS,
+  archivedCompletion,
   isInDay,
+  listProgress,
+  liveLists,
   logicalDate,
   QUADRANT_LABEL,
   quadrantOf,
+  type List,
   type Store,
   type Task,
 } from '@frog/shared';
@@ -26,18 +29,12 @@ export const TASK_COLUMNS = [
 
 export type TaskRow = Record<(typeof TASK_COLUMNS)[number], string | boolean | null>;
 
-const DAY_MS = 86_400_000;
-
 /**
  * The nightly job moves tasks completed over 90 days ago to the yearly archive
  * and tombstones them in the live store. The sheet keeps them as completed
  * history, so such a tombstone is not reported as deleted.
  */
-export function isArchivedCompletion(task: Task): boolean {
-  if (!task.deleted || task.status !== 'done' || !task.completedAt) return false;
-  const deletedAt = Date.parse(task.deletedAt ?? task.updatedAt);
-  return deletedAt - Date.parse(task.completedAt) >= COMPLETED_ARCHIVE_DAYS * DAY_MS;
-}
+export const isArchivedCompletion = archivedCompletion;
 
 /** One task as a sheet row. `tags` is the task's list name (Frog has one list per task). */
 export function taskRow(task: Task, store: Store, now: Date = new Date()): TaskRow {
@@ -61,5 +58,43 @@ export function taskRow(task: Task, store: Store, now: Date = new Date()): TaskR
     quadrant: QUADRANT_LABEL[quadrant],
     important: task.important,
     in_my_day: !deleted && task.status === 'open' && isInDay(store.days[today], task.id),
+  };
+}
+
+/** Columns of the "Lists" sheet, in order. */
+export const LIST_COLUMNS = [
+  'list_id',
+  'name',
+  'focus',
+  'goal',
+  'why',
+  'period_end',
+  'open_tasks',
+  'done_this_period',
+  'deleted',
+  'order',
+] as const;
+
+export type ListRow = Record<(typeof LIST_COLUMNS)[number], string | number | boolean | null>;
+
+/**
+ * One list as a sheet row. `order` is its 1-based place in Frog's display
+ * order (focus lists first), blank once deleted; `done_this_period` is blank
+ * without a period start.
+ */
+export function listRow(list: List, store: Store): ListRow {
+  const position = liveLists(store.lists).findIndex((l) => l.id === list.id);
+  const progress = listProgress(list, store.tasks, store.settings);
+  return {
+    list_id: list.id,
+    name: list.name,
+    focus: !!list.focus,
+    goal: list.goal ?? null,
+    why: list.why ?? null,
+    period_end: list.periodEnd ?? null,
+    open_tasks: progress.open,
+    done_this_period: progress.doneThisPeriod,
+    deleted: !!list.deleted,
+    order: list.deleted || position < 0 ? null : position + 1,
   };
 }

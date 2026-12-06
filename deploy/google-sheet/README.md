@@ -50,7 +50,11 @@ Turn it off any time with `deploy/deploy.sh sheet-off`. To rotate the secret, ru
 
 Tasks completed more than 90 days ago are moved to Frog's yearly archive; the sheet keeps them as `done`, not deleted.
 
-**Dashboard** (formulas only, re-create with `setupDashboard`): open tasks per list, completed this week (Monday start), overdue, in My Day, open total, the overdue list, and the **Acecore** list's tasks (create a list named exactly `Acecore` in Frog).
+**Lists** sheet, one row per list (upserted by `list_id`): `list_id`, `name`, `focus`, `goal`, `why`, `period_end`, `open_tasks`, `done_this_period` (completions from the list's period start to its end; blank without a start), `deleted`, `order` (its place in Frog, focus lists first). Every task change refreshes the counts.
+
+**Dashboard** (formulas only, re-create with `setupDashboard`): **Focus lists** first (one row per focus list in Frog's order: goal, days left, open, done this period), then open tasks per list, this week (completed, overdue, in My Day, open), the overdue list, and the **Acecore** list's tasks (create a list named exactly `Acecore` in Frog).
+
+If you set up the sheet before focus lists existed, paste the new Code.gs, **Deploy → Manage deployments → New version**, and run `setupDashboard` again: it adds the Lists sheet and rewrites the Dashboard (your Tasks rows are untouched).
 
 ## 4. How sending works
 
@@ -77,5 +81,7 @@ Do these on the phone and check the **Tasks** sheet after ~10 seconds (reload th
 | 9   | Turn airplane mode off, open Frog                                            | Both changes appear within ~10 s of the phone syncing                                                                                                               |
 | 10  | Apps Script: temporarily change `FROG_SECRET` to something else; edit a task | Settings shows "Last attempt failed: Apps Script refused: Unauthorized"; restore the property; within the retry interval it shows "Up to date" and the edit arrives |
 | 11  | Settings → Sync all to Sheet                                                 | Toast "Sending N tasks…"; row count = your task count (+ older deleted rows)                                                                                        |
+| 12  | Make a list a focus list with a goal and period end (⋯ → List settings)      | Lists row: focus `TRUE`, goal, period_end, order 1; the Dashboard's Focus lists block shows it with days left                                                       |
+| 13  | Complete a task in that list                                                 | Its `done_this_period` goes up by 1 and `open_tasks` down by 1                                                                                                      |
 
 When done, delete the test tasks in Frog (their rows stay, marked deleted).

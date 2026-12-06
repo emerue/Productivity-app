@@ -13,7 +13,8 @@ import { closedTasks, rankByQuadrant, useUrgency } from '../lib/queries';
 import { useIsDesktop, useTaskDetail } from '../lib/hooks';
 import { useVisibleTasks } from '../lib/keyboard';
 import { readTaskSort, sortTasks, TASK_SORTS, writeTaskSort, type TaskSort } from '../lib/sort';
-import { useToday } from '../lib/time';
+import { formatDateLong, periodLeft, useToday } from '../lib/time';
+import { ListSettings } from '../components/ListSettings';
 
 function BackToLists() {
   return (
@@ -85,6 +86,8 @@ function ListHeader({ list, taskCount }: { list: List; taskCount: number }) {
   const [name, setName] = useState(list.name);
   const [deleting, setDeleting] = useState(false);
   const closeDelete = useCallback(() => setDeleting(false), []);
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
   const onlyList = liveLists(lists).length <= 1;
 
   const save = () => {
@@ -118,6 +121,7 @@ function ListHeader({ list, taskCount }: { list: List; taskCount: number }) {
       <Menu
         label="List options"
         items={[
+          { label: 'List settings', onSelect: () => setSettingsOpen(true) },
           {
             label: 'Rename',
             onSelect: () => {
@@ -141,6 +145,7 @@ function ListHeader({ list, taskCount }: { list: List; taskCount: number }) {
         ]}
       />
       {deleting && <DeleteListDialog list={list} taskCount={taskCount} onClose={closeDelete} />}
+      {settingsOpen && <ListSettings list={list} onClose={closeSettings} />}
     </header>
   );
 }
@@ -175,6 +180,26 @@ function ListToolbar({
         </select>
       </label>
     </div>
+  );
+}
+
+/** Goal, why and time left, above the tasks of any list that has a goal. */
+function GoalBanner({ list }: { list: List }) {
+  const today = useToday();
+  if (!list.goal) return null;
+  const left = periodLeft(list.periodEnd, today);
+  const ended = !!list.periodEnd && list.periodEnd < today;
+  return (
+    <aside className="goal-banner" aria-label="List goal" data-ended={ended || undefined}>
+      <p className="goal-banner__goal">{list.goal}</p>
+      {list.why && <p className="goal-banner__why">{list.why}</p>}
+      {left && (
+        <p className="goal-banner__left num">
+          {left}
+          {!ended && list.periodEnd ? ` · ends ${formatDateLong(list.periodEnd, today)}` : ''}
+        </p>
+      )}
+    </aside>
   );
 }
 
@@ -216,6 +241,7 @@ function OneList({ list }: { list: List }) {
         <QuickAddInline />
         {flat.length > 0 && <ListToolbar count={openCount} sort={sort} onSort={changeSort} />}
       </div>
+      <GoalBanner list={list} />
       {flat.length === 0 && (
         <p className="empty">
           {isDesktop ? 'No tasks here yet. Add one above.' : 'No tasks here yet. Add one with +.'}

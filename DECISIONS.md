@@ -98,6 +98,11 @@ Small calls made while building. The brief's settled decisions are not repeated 
 - **The secret travels in the POST body**, not a header: Apps Script `doPost` can't read request headers. It is compared in constant time against Script Property `FROG_SECRET`, never in the code.
 - **Sheet columns are Frog's facts, not new concepts.** `tags` is the list name (Frog has one list per task, no tags); `quadrant` and `in_my_day` are computed when sent. Old completions moved to the yearly archive stay `done`, not `deleted`, so the sheet keeps the history. Titles that start with `= + - @` are stored as text so a task can't become a formula.
 
+- **Focus lists reuse `order`.** Display order is computed, not stored: focus lists first by `order`, then the rest by `order`, so every list picker, the sidebar and the sheet agree without a second ordering field. Reordering focus lists renumbers `order` and rewrites only lists whose number changed.
+- **A period has a start.** "Done this period" needs one: turning focus on sets `periodStart` to today (editable), and completions count on their logical day between start and end. Days left is plain calendar days to `periodEnd`; after it, the banner and strip say "Ended n days ago" in red rather than hiding the goal.
+- **The banner follows the goal, not the flag.** Any list with a goal shows it; `focus` only decides placement (first in lists, on My Day). The My Day strip is one line per focus list and links to the list, so it never competes with the day's tasks.
+- **Dialogs render on `<body>`.** The sticky screen header has its own stacking context, which trapped dialogs opened from it (List settings, Delete list) under the phone's tab bar and + button. `Modal` now uses a portal.
+
 ## Proposed (not built)
 
 (Features that seem missing from the brief. Listed here, not built.)

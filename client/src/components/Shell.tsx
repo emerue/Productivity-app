@@ -1,14 +1,15 @@
-import { isOpen, plannedCount } from '@frog/shared';
+import { groupLists, isOpen, plannedCount } from '@frog/shared';
 import { useEffect, useMemo } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { liveLists, makeFrog, removeTask } from '../data/actions';
+import { NavLink, Outlet, useMatch, useNavigate } from 'react-router-dom';
+import { makeFrog, removeTask } from '../data/actions';
 import { useData } from '../data/store';
 import { showToast, useUI } from '../data/ui';
 import { requestComplete } from '../lib/complete';
 import { useIsDesktop, useTaskDetail } from '../lib/hooks';
 import { useToday } from '../lib/time';
 import { isTypingTarget, moveSelection } from '../lib/keyboard';
-import { CalendarIcon, GridIcon, ListIcon, SunIcon } from './Icons';
+import { useOtherListsOpen } from '../lib/listGroups';
+import { CalendarIcon, ChevronRight, GridIcon, ListIcon, SunIcon } from './Icons';
 import { MoveSheet } from './MoveSheet';
 import { TaskActions } from './TaskActions';
 import { QuickAddMobile } from './QuickAdd';
@@ -40,9 +41,26 @@ function Count({ n }: { n: number | undefined }) {
   return n ? <span className="sidebar__count num">{n}</span> : null;
 }
 
+function SidebarList({ id, name, count }: { id: string; name: string; count?: number }) {
+  return (
+    <li>
+      <NavLink to={`/lists/${id}`} className="sidebar__link sidebar__link--list">
+        {name}
+        <Count n={count} />
+      </NavLink>
+    </li>
+  );
+}
+
 function Sidebar() {
   const lists = useData((s) => s.lists);
   const counts = useOpenCounts();
+  const { focus, other } = groupLists(lists);
+  const [othersOpen, setOthersOpen] = useOtherListsOpen();
+  const viewing = useMatch('/lists/:listId')?.params.listId;
+  // Without focus lists there's nothing to put first: show every list as before.
+  const grouped = focus.length > 0 && other.length > 0;
+  const showOthers = !grouped || othersOpen || other.some((l) => l.id === viewing);
   return (
     <nav className="sidebar" aria-label="Main">
       <ul className="sidebar__nav">
@@ -55,16 +73,31 @@ function Sidebar() {
           </li>
         ))}
       </ul>
-      <ul className="sidebar__lists" aria-label="Lists">
-        {liveLists(lists).map((l) => (
-          <li key={l.id}>
-            <NavLink to={`/lists/${l.id}`} className="sidebar__link sidebar__link--list">
-              {l.name}
-              <Count n={counts.byList[l.id]} />
-            </NavLink>
-          </li>
+      <ul className="sidebar__lists" aria-label={grouped ? 'Focus lists' : 'Lists'}>
+        {(grouped ? focus : [...focus, ...other]).map((l) => (
+          <SidebarList key={l.id} id={l.id} name={l.name} count={counts.byList[l.id]} />
         ))}
       </ul>
+      {grouped && (
+        <>
+          <button
+            className="sidebar__group"
+            aria-expanded={showOthers}
+            aria-controls="sidebar-other-lists"
+            onClick={() => setOthersOpen(!showOthers)}
+          >
+            Other lists <span className="sidebar__group-count num">{other.length}</span>
+            <ChevronRight className="sidebar__group-chevron" />
+          </button>
+          {showOthers && (
+            <ul className="sidebar__lists sidebar__lists--other" id="sidebar-other-lists">
+              {other.map((l) => (
+                <SidebarList key={l.id} id={l.id} name={l.name} count={counts.byList[l.id]} />
+              ))}
+            </ul>
+          )}
+        </>
+      )}
       <NavLink to="/settings" className="sidebar__link sidebar__settings">
         Settings
       </NavLink>

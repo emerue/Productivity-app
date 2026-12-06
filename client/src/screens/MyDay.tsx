@@ -1,4 +1,4 @@
-import { dayOf, todayPlan, type DateStr, type Task } from '@frog/shared';
+import { dayOf, groupLists, todayPlan, type DateStr, type Task } from '@frog/shared';
 import { useId, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { FrogSlot } from '../components/FrogCard';
@@ -13,7 +13,7 @@ import { useUI } from '../data/ui';
 import { useTaskDetail } from '../lib/hooks';
 import { useVisibleTasks } from '../lib/keyboard';
 import { dueLabel } from '../lib/format';
-import { formatHeaderDate, useToday } from '../lib/time';
+import { formatHeaderDate, periodLeft, useToday } from '../lib/time';
 
 function PickFrog({ candidates }: { candidates: Task[] }) {
   return (
@@ -122,6 +122,35 @@ function CompletedToday({ tasks, today }: { tasks: Task[]; today: DateStr }) {
   );
 }
 
+/** One compact line per focus list: name, goal, time left. Tapping opens the list. */
+function FocusStrip({ today }: { today: DateStr }) {
+  const lists = useData((s) => s.lists);
+  const focus = groupLists(lists).focus;
+  if (focus.length === 0) return null;
+  return (
+    <nav className="focus-strip" aria-label="Focus lists">
+      <ul>
+        {focus.map((l) => {
+          const left = periodLeft(l.periodEnd, today);
+          return (
+            <li key={l.id}>
+              <Link
+                to={`/lists/${l.id}`}
+                className="focus-strip__row"
+                data-ended={(!!l.periodEnd && l.periodEnd < today) || undefined}
+              >
+                <span className="focus-strip__name">{l.name}</span>
+                <span className="focus-strip__goal">{l.goal ?? 'No goal set'}</span>
+                {left && <span className="focus-strip__left num">{left}</span>}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+    </nav>
+  );
+}
+
 export function MyDayScreen() {
   const navigate = useNavigate();
   const today = useToday();
@@ -167,6 +196,7 @@ export function MyDayScreen() {
         </header>
         <QuickAddInline />
       </div>
+      <FocusStrip today={today} />
       <PlanBanner today={today} />
 
       {!hasAnything && (
