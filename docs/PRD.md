@@ -58,7 +58,7 @@ No other users, no sharing, no teams. This is a deliberate constraint (see Non-g
 
 - Multiple users, shared lists, assignment to others (Delegate tracks who you're waiting on, nothing more).
 - Email, calendar or Outlook integration.
-- Time-of-day scheduling (tasks have dates, not times).
+- Calendar-style time blocking. (Tasks can have an optional time of day from Phase 1, for Today's morning/afternoon/evening groups and reminders.)
 - Native mobile apps (the PWA covers install, offline and home-screen launch).
 
 ## 6. Core concepts
@@ -186,7 +186,7 @@ One-way copy of every task to a Google Sheet, so a dashboard there stays current
 | Failed sends stay queued (survives restarts) and retry with backoff; Frog is never slowed down                                                                                                      | Live   |
 | Settings → Google Sheet: status (up to date / waiting / last error) and **Sync all to Sheet**                                                                                                       | Live   |
 | Dashboard (formulas only): open tasks per list, completed this week, overdue (count and list), in My Day, the Acecore list's tasks                                                                  | Live   |
-| "Lists" sheet and a per-focus-list dashboard row (see 7.11)                                                                                                                                         | Built  |
+| "Lists" sheet and a per-focus-list dashboard row (see 7.11)                                                                                                                                         | Live   |
 
 ### 7.11 Focus lists with goals
 
@@ -194,13 +194,40 @@ Lists you're pushing on right now: each can carry a goal, a why and a period, an
 
 | Requirement                                                                                                                                                                                                               | Status |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Each list can have a goal (one line, 120 characters), a why (one line, 160), a period start, a period end and a focus flag                                                                                                | Built  |
-| Turning focus on starts the period today; the start can be changed. "Done this period" counts completions from the start to the end (inclusive)                                                                           | Built  |
-| Focus lists show first (sidebar, Lists, every list picker) in an order you choose by dragging on the Lists screen; other lists sit below under "Other lists", collapsed (remembered per device)                           | Built  |
-| Any list with a goal shows a small banner above its tasks: goal, why, "25 days left · ends Wed 30 Dec" / "Ends today" / "Ended 2 days ago" (red once ended)                                                               | Built  |
-| My Day shows a compact strip, one line per focus list: name, goal, time left; tapping a line opens the list                                                                                                               | Built  |
-| Set and edit these in the list's ⋯ → List settings                                                                                                                                                                        | Built  |
-| "Lists" sheet: list_id, name, focus, goal, why, period_end, open_tasks, done_this_period, deleted, order; Dashboard "Focus lists" block, one row per focus list (goal, days left, open, done this period) in Frog's order | Built  |
+| Each list can have a goal (one line, 120 characters), a why (one line, 160), a period start, a period end and a focus flag                                                                                                | Live   |
+| Turning focus on starts the period today; the start can be changed. "Done this period" counts completions from the start to the end (inclusive)                                                                           | Live   |
+| Focus lists show first (sidebar, Lists, every list picker) in an order you choose by dragging on the Lists screen; other lists sit below under "Other lists", collapsed (remembered per device)                           | Live   |
+| Any list with a goal shows a small banner above its tasks: goal, why, "25 days left · ends Wed 30 Dec" / "Ends today" / "Ended 2 days ago" (red once ended)                                                               | Live   |
+| My Day shows a compact strip, one line per focus list: name, goal, time left; tapping a line opens the list                                                                                                               | Live   |
+| Set and edit these in the list's ⋯ → List settings                                                                                                                                                                        | Live   |
+| "Lists" sheet: list_id, name, focus, goal, why, period_end, open_tasks, done_this_period, deleted, order; Dashboard "Focus lists" block, one row per focus list (goal, days left, open, done this period) in Frog's order | Live   |
+
+### 7.12 Daily redesign: Now, Today, capture bar, modes (Phase 1)
+
+Approved 6 Dec 2026. Problem: three daily views (My Day, Agenda, Matrix) overlapped; tasks were added to My Day, landed in the default list (46 of 58 open tasks in Personal) or waited in "Needs a decision" until forgotten. Rule: capturing or updating a task takes under 10 seconds, never more than 30.
+
+| Requirement                                                                                                                                                                                                                                                                        | Status  |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| Two main screens, **Now** and **Today**, plus an always-visible **capture bar**; Plan (weekly review, Matrix, week view, evening plan), Lists and Settings move to a menu                                                                                                          | Planned |
+| The app opens on Now when a timer is running (on any device), otherwise Today                                                                                                                                                                                                      | Planned |
+| **Now:** the current task big, a count-up timer, Pause and Done, "Next up" below; Done logs the time and offers the next task with Start                                                                                                                                           | Planned |
+| **Today** = dated today: overdue, anytime today, then morning / afternoon / evening (tasks with a time). Filtered by mode. A prominent **Pull in** section (recently added and starred undated tasks of the mode's list, one tap to date them today)                               | Planned |
+| **Capture bar:** type and send. `#list` picks a list; `today`, `tomorrow`, `fri`, `12oct`, `3pm`, `15:30` set the date and time; `~30m` an estimate; `*` stars. Words are shown as chips and tapping a chip keeps it as title text. Old tokens (`@list`, `^date`, `!u`) still work | Planned |
+| **Modes:** one per focus list, plus All lists. The mode filters Today, shows the list's goal banner and is the default list for new tasks; synced across devices                                                                                                                   | Planned |
+| Optional **mode schedule** per list (days and a time block); the mode switches when a block starts; a manual switch holds until the next block                                                                                                                                     | Planned |
+| **No undecided bucket.** New tasks go to the current mode's list. In All lists without `#list`, a task goes to **triage**, not Personal                                                                                                                                            | Planned |
+| **Triage** once a day at 21:00: unfiled tasks with one-tap list buttons. Any list can be triaged on demand (first run: the Personal backlog)                                                                                                                                       | Planned |
+| **Star** (important) on every task replaces daily Matrix use. All stars are cleared once (store backed up first); auto-archive only touches tasks explicitly dropped in Plan, never ordinary unstarred tasks                                                                       | Planned |
+| **One timer** at a time, synced through the server; time spent per task = its logged sessions; optional estimate                                                                                                                                                                   | Planned |
+| Sheet: `time_spent_minutes`, `estimate_minutes`, `due_time` columns; Dashboard time spent per list                                                                                                                                                                                 | Planned |
+
+### 7.13 Notifications (Phase 2, straight after Phase 1 ships)
+
+| Requirement                                                                                                                                                               | Status  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
+| Web push to the installed app (iPhone: iOS 16.4+, added to the Home Screen, permission asked from a tap in the app; no action buttons on iPhone)                          | Planned |
+| Block start ("Acecore time — start _top task_?", Start), idle nudge (in a block, no timer for 10 min), due at time / 08:00 summary with overdue, timer at 2× its estimate | Planned |
+| Quiet hours 22:30–07:00; each type can be switched off in Settings                                                                                                        | Planned |
 
 ## 8. Key flows
 
@@ -239,7 +266,7 @@ Newest first. One line per user-visible change; link the commit.
 
 | Date       | Change                                                                                                                                                                                                                                                | Commit                |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
-| 2026-12-06 | Focus lists with goals: list settings (goal, why, period, focus), focus lists first and reorderable, "Other lists" collapsed, goal banner, My Day focus strip, "Lists" sheet and Dashboard block. Dialogs no longer hide under the tab bar on phones. | Built, not deployed   |
+| 2026-12-06 | Focus lists with goals: list settings (goal, why, period, focus), focus lists first and reorderable, "Other lists" collapsed, goal banner, My Day focus strip, "Lists" sheet and Dashboard block. Dialogs no longer hide under the tab bar on phones. | `d6bb608`             |
 | 2026-12-06 | Google Sheet sync: every task change is copied to a Google Sheet with a formula Dashboard; Settings → Sync all to Sheet. Focus lists with goals planned.                                                                                              | `b437fa5`             |
 | 2026-10-22 | Frog moved to its own domain, `frog.abzurd.com.ng` (DNS at Whogohost, Let's Encrypt certificate). Reinstall the app from the new address.                                                                                                             | Server only           |
 | 2026-10-12 | Clearer My Day, rows and Matrix: "Needs a decision" block, visible Plan button, rows say due dates and step progress in words, quadrants explain themselves. Fixed My Day styles that were never loaded.                                              | `881fb3a`             |
