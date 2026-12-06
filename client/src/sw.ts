@@ -29,12 +29,42 @@ self.addEventListener('message', (event) => {
 });
 
 // ---------------------------------------------------------------------------
-// Notifications. V2 adds a `push` handler here (evening prompt, reminders)
-// that calls self.registration.showNotification(); clicks already land below.
+// Notifications (web push from the server: block start, idle nudge, due,
+// overrun). Every push shows a notification: iOS drops sites that push silently.
+
+interface FrogPush {
+  title?: string;
+  body?: string;
+  tag?: string;
+  /** Opened by a tap. */
+  url?: string;
+  /** Opened by the "Start" action: /focus/<task> starts it and shows Now. */
+  startUrl?: string;
+}
+
+self.addEventListener('push', (event) => {
+  let data: FrogPush = {};
+  try {
+    data = (event.data?.json() as FrogPush | undefined) ?? {};
+  } catch {
+    data = { title: 'Frog', body: event.data?.text() };
+  }
+  // `actions` isn't in every TS lib's NotificationOptions; iPhone ignores it.
+  const options = {
+    body: data.body ?? '',
+    tag: data.tag,
+    icon: '/icons/icon-192.png',
+    badge: '/icons/icon-192.png',
+    data: { url: data.url ?? '/', startUrl: data.startUrl },
+    actions: data.startUrl ? [{ action: 'start', title: 'Start' }] : [],
+  } as NotificationOptions;
+  event.waitUntil(self.registration.showNotification(data.title ?? 'Frog', options));
+});
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
-  const url = (event.notification.data as { url?: string } | null)?.url ?? '/';
+  const data = (event.notification.data as { url?: string; startUrl?: string } | null) ?? {};
+  const url = event.action === 'start' && data.startUrl ? data.startUrl : (data.url ?? '/');
   event.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });

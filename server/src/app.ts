@@ -8,7 +8,9 @@ import { ZodError } from 'zod';
 import { createAuth } from './auth.js';
 import type { Config } from './config.js';
 import { runMigrations } from './migrations/index.js';
+import type { PushService } from './push/service.js';
 import type { SheetSync } from './sheet/sync.js';
+import { PushSubscriptionSchema } from '@frog/shared';
 import { backupStore } from './store/backups.js';
 import {
   consoleLogger,
@@ -24,11 +26,19 @@ export interface AppDeps {
   logger?: Logger;
   /** Google Sheet sync; absent when SHEET_URL/SHEET_SECRET aren't set. */
   sheet?: SheetSync | null;
+  /** Web push; absent when the VAPID keys aren't set. */
+  push?: PushService | null;
 }
 
 const noCache = (res: Response) => res.setHeader('Cache-Control', 'no-cache');
 
-export function createApp({ config, manager, logger = consoleLogger, sheet = null }: AppDeps) {
+export function createApp({
+  config,
+  manager,
+  logger = consoleLogger,
+  sheet = null,
+  push = null,
+}: AppDeps) {
   const app = express();
   const auth = createAuth(config);
 
@@ -100,6 +110,51 @@ export function createApp({ config, manager, logger = consoleLogger, sheet = nul
     }
     const queued = sheet.enqueueAll();
     res.json({ queued, ...sheet.status() });
+  });
+
+  // Web push: this device's subscription, a test, and the device list.
+  api.get('/push', (_req, res) => {
+    res.json(
+      push
+        ? { enabled: true, publicKey: push.publicKey, devices: push.devices() }
+        : { enabled: false },
+    );
+  });
+  api.post('/push/subscribe', (req, res) => {
+    if (!push) {
+      res.status(409).json({ error: 'Notifications are not set up on the server.' });
+      return;
+    }
+    const sub = PushSubscriptionSchema.parse(req.body);
+    if (!sub.keys) {
+      res.status(400).json({ error: 'The subscription has no keys.' });
+      return;
+    }
+    push.subscribe(sub);
+    res.json({ ok: true, devices: push.devices() });
+  });
+  api.post('/push/unsubscribe', (req, res) => {
+    const endpoint = String((req.body as { endpoint?: unknown }).endpoint ?? '');
+    push?.unsubscribeDevice(endpoint);
+    res.json({ ok: true });
+  });
+  api.post('/push/test', async (req, res) => {
+    if (!push) {
+      res.status(409).json({ error: 'Notifications are not set up on the server.' });
+      return;
+    }
+    const endpoint = String((req.body as { endpoint?: unknown }).endpoint ?? '');
+    const r = await push.sendToAll(
+      {
+        key: 'test',
+        type: 'due',
+        title: 'Frog notifications work',
+        body: 'You will get block starts, nudges, due reminders and overruns here.',
+        url: '/today',
+      },
+      endpoint || undefined,
+    );
+    res.json(r);
   });
 
   api.get('/export', (_req, res) => {

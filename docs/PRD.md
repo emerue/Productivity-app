@@ -223,11 +223,12 @@ Approved 6 Dec 2026. Problem: three daily views (My Day, Agenda, Matrix) overlap
 
 ### 7.13 Notifications (Phase 2, straight after Phase 1 ships)
 
-| Requirement                                                                                                                                                               | Status  |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------- |
-| Web push to the installed app (iPhone: iOS 16.4+, added to the Home Screen, permission asked from a tap in the app; no action buttons on iPhone)                          | Planned |
-| Block start ("Acecore time — start _top task_?", Start), idle nudge (in a block, no timer for 10 min), due at time / 08:00 summary with overdue, timer at 2× its estimate | Planned |
-| Quiet hours 22:30–07:00; each type can be switched off in Settings                                                                                                        | Planned |
+| Requirement                                                                                                                                                               | Status |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Web push to the installed app (iPhone: iOS 16.4+, added to the Home Screen, permission asked from a tap in the app; no action buttons on iPhone)                          | Built  |
+| Block start ("Acecore time — start _top task_?", Start), idle nudge (in a block, no timer for 10 min), due at time / 08:00 summary with overdue, timer at 2× its estimate | Built  |
+| Quiet hours 22:30–07:00; each type can be switched off in Settings                                                                                                        | Built  |
+| Settings → Notifications: turn on per device (from a tap), Send a test, Turn off; the server switches the mode at a block start even with the app closed                  | Built  |
 
 ## 8. Key flows
 
@@ -266,6 +267,7 @@ Newest first. One line per user-visible change; link the commit.
 
 | Date       | Change                                                                                                                                                                                                                                                                                                                                                                                               | Commit                |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| 2026-12-06 | Notifications (Phase 2): web push for block start, idle nudge, due (at time and 08:00 summary) and timer overrun; quiet hours; per-type switches; `deploy.sh push`. Setup and iPhone requirements: deploy/NOTIFICATIONS.md.                                                                                                                                                                          | Built, not deployed   |
 | 2026-12-06 | Daily redesign (Phase 1): Now and Today replace My Day, Agenda and Matrix day to day; capture bar (#list, plain dates and times, ~estimate, * star); modes from focus lists with schedules; unfiled tasks go to a 21:00 triage, not Personal; star replaces the Matrix; one shared count-up timer with time spent; Plan hub (week, Matrix, evening plan, triage, review a list). Stars cleared once. | `233ff2c`             |
 | 2026-12-06 | Focus lists with goals: list settings (goal, why, period, focus), focus lists first and reorderable, "Other lists" collapsed, goal banner, My Day focus strip, "Lists" sheet and Dashboard block. Dialogs no longer hide under the tab bar on phones.                                                                                                                                                | `d6bb608`             |
 | 2026-12-06 | Google Sheet sync: every task change is copied to a Google Sheet with a formula Dashboard; Settings → Sync all to Sheet. Focus lists with goals planned.                                                                                                                                                                                                                                             | `b437fa5`             |

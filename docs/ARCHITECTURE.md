@@ -210,6 +210,15 @@ One-way export of tasks and lists to a Google Sheet through an Apps Script web a
 - **Apps Script** (`deploy/google-sheet/Code.gs`): checks the secret against Script Property `FROG_SECRET` (constant-time), takes a script lock, upserts by `task_id` in one `setValues`, never removes rows, writes dates as date cells and escapes text starting with `= + - @`. `setupDashboard()` writes the formula-only Dashboard.
 - **Turn on/off:** `deploy/deploy.sh sheet <url>` / `sheet-off` edit `.env` and restart.
 
+### Push notifications (`server/src/push/`)
+
+Off unless `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` are all in `.env` (`deploy.sh push` generates them on the server). Guide: [deploy/NOTIFICATIONS.md](../deploy/NOTIFICATIONS.md).
+
+- **Rules** (`rules.ts`): `pushesDue(store, now, state)` is pure: block start (first 5 min of `activeBlock`), idle nudge (in a block, no running timer and no timer change for 10 min; key per half hour), due (within 10 min of `dueTime`; 08:00 summary of due + overdue), overrun (running timer ≥ 2× estimate). Quiet hours (`settings.quietStart/End`, default 22:30–07:00) suppress all; `settings.notify` switches types off. Each push has a key, sent once.
+- **Service** (`service.ts`): every minute: switch the mode when a block starts (`scheduledMode`, stamped like any settings change, so every device follows), then send what's due to every `store.pushSubscriptions` entry with `web-push` (TTL 15 min, urgency high). 404/410 removes the subscription. Sent keys and the last timer change live in `data/push-state.json` (3 days), so restarts don't repeat.
+- **API:** `GET /api/push` (enabled, public key, devices), `POST /api/push/subscribe` (a PushSubscription + device name), `/unsubscribe`, `/test`. Subscriptions are server-only.
+- **Client:** the service worker shows the payload (`title`, `body`, `tag`, `url`, `startUrl`) with a **Start** action when `startUrl` is set (`/focus/<task>` starts it); taps open `url`. `NotificationSettings` subscribes from a tap (iOS requirement) with the VAPID public key.
+
 ### Auth and security
 
 - Single password (bcrypt hash in env). Stateless signed cookie with an expiry, renewed when under 60 days remain; rotating `SESSION_SECRET` signs out every device.
@@ -241,6 +250,7 @@ Server layout:
 /srv/frog/data/store.json      the data (frog user, 700 dir)
 /srv/frog/data/backups/        hourly/, daily/, pre-import, pre-migration copies
 /srv/frog/data/sheet-queue.json  tasks waiting to go to the Google Sheet (only when sheet sync is on)
+/srv/frog/data/push-state.json   notifications already sent (only when push is on)
 /srv/frog/data/archive/        YYYY.json (completed > 90 days)
 ```
 
@@ -293,6 +303,7 @@ Token kind and parsing in `shared/src/quickadd.ts`, chip label in `QuickAdd.tsx`
 
 | Date       | Change                                                                                                                                                                                                                                                                                                                                       |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-06 | Phase 2: `server/src/push/` (rules, service, `web-push`), `/api/push*`, `Config.push`, settings `notify`/`quietStart`/`quietEnd`, service-worker `push` handler, `NotificationSettings`, `deploy.sh push`/`push-off`, `data/push-state.json`.                                                                                                |
 | 2026-12-06 | Daily redesign Phase 1: schema v2 + migration, `shared/now.ts`, timer/mode/triage/star commands, Now/Today/PlanHub/Triage screens, capture bar, `lib/daily.ts`; My Day, Focus screen and the device-local timer removed. Sheet Tasks columns `time_spent_minutes`, `estimate_minutes`, `due_time`; focus-session changes re-send their task. |
 | 2026-12-06 | Focus lists: List fields, `groupLists`/`listProgress`/`daysLeft` in `shared/lists.ts`, `updateListDetails`/`reorderFocusLists` commands, `ListSettings`, `lib/listGroups.ts`, Lists sheet + `listRow`, queue file v2, Dashboard Focus block. `Modal` renders in a portal.                                                                    |
 | 2026-12-06 | `server/src/sheet/` (SheetSync, rows), `StoreManager.onChange`, `/api/sheet` routes, `Config.sheet`, `deploy/google-sheet/Code.gs`, `deploy.sh sheet`/`sheet-off`, `data/sheet-queue.json`.                                                                                                                                                  |

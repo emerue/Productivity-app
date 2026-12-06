@@ -45,6 +45,7 @@ export async function startServer() {
     clientDist: path.join(dataDir, 'no-client'),
     version: '1.0.0-test',
     sheet: null,
+    push: null,
   };
   const app = createApp({ config, manager, logger: quietLogger });
   const server = app.listen(0, '127.0.0.1');

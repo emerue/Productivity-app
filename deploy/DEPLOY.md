@@ -103,6 +103,7 @@ Frog then opens full-screen with its own icon, and keeps working offline once it
 | `deploy/deploy.sh password`    | Set or change the password                                                                                                                   |
 | `deploy/deploy.sh tunnel`      | Use Frog at `http://localhost:3080` over SSH                                                                                                 |
 | `deploy/deploy.sh sheet <url>` | Turn on Google Sheet sync (Apps Script URL + secret; see [google-sheet/README.md](google-sheet/README.md)). `sheet-off` turns it off.        |
+| `deploy/deploy.sh push`        | Turn on push notifications (keys made on the server; see [NOTIFICATIONS.md](NOTIFICATIONS.md)). `push-off` turns them off.                   |
 | `deploy/deploy.sh backup`      | Copy the daily backups to `./backups/daily` on your laptop                                                                                   |
 
 Logs are on the server: `ssh root@<vps-ip> journalctl -u frog -f`.

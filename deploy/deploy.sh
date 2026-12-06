@@ -11,6 +11,8 @@
 #   deploy/deploy.sh backup            copy daily backups to ./backups/ on this machine
 #   deploy/deploy.sh sheet [URL]       turn on Google Sheet sync (Apps Script URL + secret)
 #   deploy/deploy.sh sheet-off         turn Google Sheet sync off
+#   deploy/deploy.sh push              turn on push notifications (keys made on the server)
+#   deploy/deploy.sh push-off          turn push notifications off
 #
 # Needs: bash (Git Bash on Windows), node, npm, tar, ssh, scp.
 # Target server: FROG_HOST in deploy/deploy.env (not committed), e.g.
@@ -105,6 +107,8 @@ case "${1:-release}" in
     ;;
 
   sheet-off) remote sheet-off ;;
+  push) remote push ;;
+  push-off) remote push-off ;;
 
   rollback) remote rollback ;;
   status) remote status ;;

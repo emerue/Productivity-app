@@ -2,6 +2,7 @@ import { isValidTimeZone, type Settings } from '@frog/shared';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronLeft } from '../components/Icons';
+import { NotificationSettings } from '../components/NotificationSettings';
 import { api, ApiError } from '../data/api';
 import { updateSettings } from '../data/actions';
 import { useData } from '../data/store';
@@ -329,6 +330,8 @@ export function SettingsScreen() {
           ))}
         </select>
       </Row>
+
+      <NotificationSettings />
 
       <h2 className="settings__group">Tasks</h2>
       <Row label="Urgent when due within" htmlFor="urgency" hint="Days. Overdue always counts.">

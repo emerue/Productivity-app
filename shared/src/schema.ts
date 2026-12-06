@@ -172,11 +172,31 @@ export const SettingsSchema = z.object({
   /** When the daily triage shows (default 21:00), and the last day it was shown. */
   triageTime: timeStr.optional(),
   triageSeen: dateStr.nullable().optional(),
+  /** Push notification types (all on by default) and quiet hours (default 22:30–07:00). */
+  notify: z
+    .object({
+      blockStart: z.boolean(),
+      idle: z.boolean(),
+      due: z.boolean(),
+      overrun: z.boolean(),
+    })
+    .optional(),
+  quietStart: timeStr.optional(),
+  quietEnd: timeStr.optional(),
   updatedAt: isoDateTime,
   rev,
 });
 
-export const PushSubscriptionSchema = z.object({ endpoint: z.string().url() }).passthrough();
+/** One device's web push subscription (server-only; never synced to devices). */
+export const PushSubscriptionSchema = z
+  .object({
+    endpoint: z.string().url(),
+    keys: z.object({ p256dh: z.string().min(1), auth: z.string().min(1) }).optional(),
+    /** "iPhone", "Chrome on Mac"… shown in Settings. */
+    device: z.string().max(80).optional(),
+    createdAt: isoDateTime.optional(),
+  })
+  .passthrough();
 
 export const StoreSchema = z
   .object({
@@ -241,6 +261,7 @@ export type Task = z.infer<typeof TaskSchema>;
 export type Day = z.infer<typeof DaySchema>;
 export type FocusSession = z.infer<typeof FocusSessionSchema>;
 export type Timer = z.infer<typeof TimerSchema>;
+export type PushSubscriptionRecord = z.infer<typeof PushSubscriptionSchema>;
 export type Settings = z.infer<typeof SettingsSchema>;
 export type Store = z.infer<typeof StoreSchema>;
 export type Changes = z.infer<typeof ChangesSchema>;

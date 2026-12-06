@@ -608,3 +608,13 @@
 .list-settings__schedule legend strong {
   font-weight: 500;
 }
+
+/* Settings → Notifications */
+.notify__buttons,
+.notify__quiet {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}

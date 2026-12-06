@@ -266,6 +266,41 @@ sheet_off() {
   [ -e "$APP" ] && restart_and_check && say "frog is running"
 }
 
+set_push() {
+  ensure_base
+  if grep -q '^VAPID_PUBLIC_KEY=' "$ENV_FILE"; then
+    say "Push keys already set; keeping them (new keys would cut off every subscribed device)"
+  else
+    [ -e "$APP" ] || die "Deploy a release first."
+    local keys domain
+    # Generated here, so the private key never leaves the server.
+    keys=$(cd "$APP" && node -e "const k=require('web-push').generateVAPIDKeys();console.log(k.publicKey+' '+k.privateKey)")
+    domain=$(grep -m1 -oE 'server_name[[:space:]]+[^;[:space:]]+' /etc/nginx/sites-available/frog 2>/dev/null | awk '{print $2}')
+    [ -n "$domain" ] || die "No Frog Nginx site found; run deploy.sh https first (push needs HTTPS)."
+    local tmp
+    tmp=$(mktemp)
+    grep -Ev '^VAPID_(PUBLIC_KEY|PRIVATE_KEY|SUBJECT)=' "$ENV_FILE" >"$tmp" || true
+    printf 'VAPID_PUBLIC_KEY=%s\nVAPID_PRIVATE_KEY=%s\nVAPID_SUBJECT=https://%s\n' \
+      "${keys%% *}" "${keys##* }" "$domain" >>"$tmp"
+    install -m 600 -o root -g root "$tmp" "$ENV_FILE"
+    rm -f "$tmp"
+    say "Push keys generated for https://$domain"
+  fi
+  restart_and_check && say "frog is running"
+  journalctl -u frog -n 30 --no-pager -o cat | grep -m1 'Push notifications on' ||
+    echo "(Push did not report in; check: journalctl -u frog -n 50)"
+}
+
+push_off() {
+  local tmp
+  tmp=$(mktemp)
+  grep -Ev '^VAPID_(PUBLIC_KEY|PRIVATE_KEY|SUBJECT)=' "$ENV_FILE" >"$tmp" || true
+  install -m 600 -o root -g root "$tmp" "$ENV_FILE"
+  rm -f "$tmp"
+  say "Push notifications turned off (keys removed; devices must turn them on again)"
+  [ -e "$APP" ] && restart_and_check && say "frog is running"
+}
+
 case "${1:-}" in
   release) release "${2:-}" ;;
   password) set_password "${2:-}" ;;
@@ -274,5 +309,7 @@ case "${1:-}" in
   https) https "${2:-}" "${3:-}" ;;
   sheet) set_sheet "${2:-}" "${3:-}" ;;
   sheet-off) sheet_off ;;
+  push) set_push ;;
+  push-off) push_off ;;
   *) die "Unknown action '${1:-}'. Use release, password, rollback, status or https." ;;
 esac

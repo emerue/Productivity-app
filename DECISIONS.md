@@ -109,6 +109,10 @@ Small calls made while building. The brief's settled decisions are not repeated 
 - **Unfiled tasks keep a placeholder list.** Every task needs a `listId`; a triage task keeps the default list as a placeholder with `triage: true`, hidden from list views and counts, shown as "Triage" in the sheet, until filed.
 - **Sign-in no longer navigates.** Navigating to `/` after sign-in raced the new home redirect and left a blank screen; the app now shows whatever address you were on (`/login` still goes home).
 
+- **Notifications are decided on the server, by a pure function.** `pushesDue` takes the store and the minute and returns what to send; the scheduler only sends and remembers keys. Windows (5 min for a block start, 10 for a due time, 30 for the 08:00 summary) instead of exact minutes, so a restart or a slow tick neither skips nor sends late. The server also switches the mode at a block start, so every device follows even with Frog closed.
+- **VAPID keys are made on the server and kept.** `deploy.sh push` generates them there (the private key never travels) and refuses to replace existing keys, which would silently cut off every subscribed device.
+- **"Start" from a notification opens `/focus/<task>`,** the same route old links use: it starts the timer and shows Now. iPhone has no notification action buttons, so there the tap opens Now with Start ready.
+
 ## Proposed (not built)
 
 (Features that seem missing from the brief. Listed here, not built.)

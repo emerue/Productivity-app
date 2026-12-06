@@ -1,5 +1,6 @@
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
+import { PushService } from './push/service.js';
 import { SheetSync } from './sheet/sync.js';
 import { backupFile } from './store/backups.js';
 import { autoArchiveDrop, startJobs } from './store/jobs.js';
@@ -19,12 +20,16 @@ async function main() {
     ? await SheetSync.start({ ...config.sheet, dataDir: config.dataDir, manager, logger })
     : null;
   if (sheet) logger.info('Google Sheet sync on');
+  const push = config.push
+    ? await PushService.start({ vapid: config.push, manager, dataDir: config.dataDir, logger })
+    : null;
+  if (push) logger.info('Push notifications on');
 
   const archived = autoArchiveDrop(manager);
   if (archived > 0) logger.info(`Auto-archived ${archived} Drop tasks`);
 
   const jobs = startJobs(manager, config.dataDir, logger);
-  const app = createApp({ config, manager, logger, sheet });
+  const app = createApp({ config, manager, logger, sheet, push });
   const server = app.listen(config.port, config.host, () => {
     logger.info(
       `v${config.version} listening on http://${config.host}:${config.port} (data: ${config.dataDir})`,
@@ -39,6 +44,7 @@ async function main() {
     jobs.stop();
     server.close();
     try {
+      push?.stop();
       await sheet?.stop();
       await manager.close();
     } finally {

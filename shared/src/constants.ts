@@ -29,7 +29,18 @@ export const DEFAULT_SETTINGS = {
   sounds: true,
   theme: 'system',
   triageTime: '21:00',
+  quietStart: '22:30',
+  quietEnd: '07:00',
 } as const;
+
+/** Notification types, all on until switched off in Settings. */
+export const DEFAULT_NOTIFY = { blockStart: true, idle: true, due: true, overrun: true } as const;
+
+/** Inside a mode block with no timer for this long: idle nudge. */
+export const IDLE_NUDGE_MINUTES = 10;
+
+/** Morning summary of tasks due today and overdue. */
+export const DUE_SUMMARY_TIME = '08:00';
 
 /** Soft target for My Day: Frog plus this many tasks. */
 export const MY_DAY_SOFT_LIMIT = 4;

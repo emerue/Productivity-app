@@ -16,6 +16,8 @@ export interface Config {
   version: string;
   /** Google Sheet sync (Apps Script web app). Null = off. */
   sheet: { url: string; secret: string } | null;
+  /** Web push (VAPID keys). Null = notifications off. */
+  push: { publicKey: string; privateKey: string; subject: string } | null;
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -59,6 +61,17 @@ export async function loadConfig(env: NodeJS.ProcessEnv = process.env): Promise<
   if (sheetUrl && production && !sheetUrl.startsWith('https://')) {
     throw new Error('SHEET_URL must be an https:// Apps Script web app URL.');
   }
+  const vapid = [env.VAPID_PUBLIC_KEY, env.VAPID_PRIVATE_KEY, env.VAPID_SUBJECT].map(
+    (v) => v?.trim() ?? '',
+  ) as [string, string, string];
+  if (vapid.some(Boolean) && !vapid.every(Boolean)) {
+    throw new Error(
+      'Set VAPID_PUBLIC_KEY, VAPID_PRIVATE_KEY and VAPID_SUBJECT together (deploy.sh push).',
+    );
+  }
+  if (vapid[2] && !/^(mailto:|https:\/\/)/.test(vapid[2])) {
+    throw new Error('VAPID_SUBJECT must be a mailto: or https:// address.');
+  }
   if (sheetSecret && sheetSecret.length < 24) {
     throw new Error('SHEET_SECRET must be at least 24 characters (openssl rand -hex 32).');
   }
@@ -76,5 +89,6 @@ export async function loadConfig(env: NodeJS.ProcessEnv = process.env): Promise<
     clientDist: path.resolve(env.CLIENT_DIST ?? path.join(here, '..', '..', 'client', 'dist')),
     version: readVersion(),
     sheet: sheetUrl ? { url: sheetUrl, secret: sheetSecret } : null,
+    push: vapid[0] ? { publicKey: vapid[0], privateKey: vapid[1], subject: vapid[2] } : null,
   };
 }
