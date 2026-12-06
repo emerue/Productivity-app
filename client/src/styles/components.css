@@ -10,7 +10,8 @@
   /* Side padding, shared with the sticky screen top so it can bleed to the edges. */
   --pad-x: var(--gutter);
   min-width: 0;
-  padding: 0 var(--pad-x) calc(var(--tabbar-h) + var(--safe-bottom) + 88px);
+  /* Room for the tab bar and the capture bar (with its chips) above it. */
+  padding: 0 var(--pad-x) calc(var(--tabbar-h) + var(--safe-bottom) + 120px);
   padding-top: var(--safe-top);
 }
 
@@ -30,7 +31,7 @@
   inset: auto 0 0 0;
   z-index: 20;
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(3, 1fr);
   height: calc(var(--tabbar-h) + var(--safe-bottom));
   padding-bottom: var(--safe-bottom);
   background: var(--paper);

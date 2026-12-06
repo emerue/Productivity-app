@@ -3,6 +3,7 @@ import { SCHEMA_VERSION } from './constants.js';
 
 const isoDateTime = z.string().datetime({ offset: true });
 const dateStr = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Expected YYYY-MM-DD');
+const timeStr = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Expected HH:mm');
 const prefixedId = (prefix: string) =>
   z.string().regex(new RegExp(`^${prefix}_[A-Za-z0-9_-]{4,64}$`), `Expected ${prefix}_ id`);
 
@@ -35,6 +36,15 @@ export const ListSchema = z.object({
   /** "Done this period" counts from here; set when focus is turned on. */
   periodStart: dateStr.nullable().optional(),
   periodEnd: dateStr.nullable().optional(),
+  /** Mode block: on these weekdays (0 = Sun) from start to end, this list becomes the mode. */
+  schedule: z
+    .object({
+      days: z.array(z.number().int().min(0).max(6)).min(1).max(7),
+      start: timeStr,
+      end: timeStr,
+    })
+    .nullable()
+    .optional(),
   updatedAt: isoDateTime,
   rev,
   deleted: z.boolean().optional(),
@@ -101,6 +111,13 @@ export const TaskSchema = z.object({
   history: z.array(HistoryEventSchema).max(1000),
   /** Optional so stores written before repeats existed still validate. */
   repeat: RepeatSchema.nullable().optional(),
+  /** Time of day on the due date; groups Today into morning/afternoon/evening. */
+  dueTime: timeStr.nullable().optional(),
+  estimateMinutes: z.number().int().min(1).max(1440).nullable().optional(),
+  /** Explicitly dropped in Plan: only these are ever auto-archived. */
+  dropped: z.boolean().optional(),
+  /** Captured without a list in "All lists": waits for the daily triage. */
+  triage: z.boolean().optional(),
   deleted: z.boolean().optional(),
   deletedAt: isoDateTime.optional(),
   restore: z.boolean().optional(),
@@ -120,10 +137,20 @@ export const FocusSessionSchema = z.object({
   id: FocusSessionId,
   taskId: TaskId,
   start: isoDateTime,
-  plannedMinutes: z.number().positive().max(600),
+  /** The estimate when the session started; 0 = none (count-up timer). */
+  plannedMinutes: z.number().min(0).max(1440),
   actualMinutes: z.number().min(0).max(1440),
   completed: z.boolean(),
   rev,
+});
+
+/** The one running timer, shared by every device. */
+export const TimerSchema = z.object({
+  taskId: TaskId,
+  startedAt: isoDateTime,
+  pausedAt: isoDateTime.nullable(),
+  pausedMs: z.number().min(0),
+  estimateMinutes: z.number().int().min(1).max(1440).nullable(),
 });
 
 export const SettingsSchema = z.object({
@@ -137,6 +164,14 @@ export const SettingsSchema = z.object({
   wakeLock: z.boolean(),
   sounds: z.boolean(),
   theme: z.enum(['system', 'light', 'dark']),
+  /** Current mode: a list id, or null for All lists. */
+  mode: ListId.nullable().optional(),
+  /** The last schedule block that switched the mode (so a manual switch holds until the next). */
+  modeBlock: z.string().max(80).nullable().optional(),
+  timer: TimerSchema.nullable().optional(),
+  /** When the daily triage shows (default 21:00), and the last day it was shown. */
+  triageTime: timeStr.optional(),
+  triageSeen: dateStr.nullable().optional(),
   updatedAt: isoDateTime,
   rev,
 });
@@ -205,6 +240,7 @@ export type Repeat = z.infer<typeof RepeatSchema>;
 export type Task = z.infer<typeof TaskSchema>;
 export type Day = z.infer<typeof DaySchema>;
 export type FocusSession = z.infer<typeof FocusSessionSchema>;
+export type Timer = z.infer<typeof TimerSchema>;
 export type Settings = z.infer<typeof SettingsSchema>;
 export type Store = z.infer<typeof StoreSchema>;
 export type Changes = z.infer<typeof ChangesSchema>;

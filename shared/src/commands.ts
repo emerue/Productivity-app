@@ -4,6 +4,7 @@ import { newId } from './ids.js';
 import { groupLists, liveLists, nextListOrder, pickList } from './lists.js';
 import { dueConflict, quadrantOf, type Quadrant, type UrgencyContext } from './quadrant.js';
 import type { QuickAddResult } from './quickadd.js';
+import { newTimer, pausedTimer, resumedTimer, timerSession } from './now.js';
 import { makeRepeat, type RepeatRule } from './repeat.js';
 import type { Day, FocusSession, List, Settings, Task } from './schema.js';
 import {
@@ -136,6 +137,8 @@ export interface QuickAddDefaults {
   due?: DateStr | null;
   /** Adding from My Day puts the task in My Day. */
   myDay?: boolean;
+  /** Mode "All lists" and no list on screen: an unlisted task goes to triage, not the default list. */
+  triage?: boolean;
 }
 
 export interface Placement {
@@ -144,6 +147,8 @@ export interface Placement {
   newListName: string | null;
   due: DateStr | null;
   addToMyDay: boolean;
+  /** Filed by the daily triage; `listId` is only a placeholder until then. */
+  triage: boolean;
 }
 
 /**
@@ -158,15 +163,20 @@ export function placeQuickAdd(
   today: DateStr,
 ): Placement {
   const newListName = r.listId ? null : r.newListName;
+  const screenList = defaults.listId ? s.lists[defaults.listId] : undefined;
+  const screen = screenList && !screenList.deleted ? screenList.id : null;
+  const chosen = r.listId ?? (newListName ? null : screen);
+  const triage = !r.listId && !newListName && !screen && !!defaults.triage;
   const listId =
-    r.listId ??
+    chosen ??
     (newListName
       ? null
-      : (pickList(s.lists, [defaults.listId, s.settings.defaultListId])?.id ??
-        s.settings.defaultListId));
+      : (pickList(s.lists, [s.settings.defaultListId])?.id ?? s.settings.defaultListId));
   let due = r.due ?? defaults.due ?? null;
+  // `+` (My Day) means today, as Today shows what's dated today.
+  if (r.addToMyDay) due ??= today;
   if (r.repeat) due ??= today;
-  return { listId, newListName, due, addToMyDay: r.addToMyDay || !!defaults.myDay };
+  return { listId, newListName, due, addToMyDay: r.addToMyDay || !!defaults.myDay, triage };
 }
 
 export function createFromQuickAdd(
@@ -185,18 +195,23 @@ export function createFromQuickAdd(
     lists.push(list);
     listId = list.id;
   }
-  let task = newTask(
-    {
-      title,
-      listId,
-      important: r.important,
-      urgentFlag: r.urgentFlag,
-      due: place.due,
-      waitingOn: r.waitingOn,
-      repeat: r.repeat && place.due ? makeRepeat(r.repeat, place.due) : null,
-    },
-    c.now,
-  );
+  let task: Task = {
+    ...newTask(
+      {
+        title,
+        listId,
+        important: r.important,
+        urgentFlag: r.urgentFlag,
+        due: place.due,
+        waitingOn: r.waitingOn,
+        repeat: r.repeat && place.due ? makeRepeat(r.repeat, place.due) : null,
+      },
+      c.now,
+    ),
+    ...(r.dueTime && place.due ? { dueTime: r.dueTime } : {}),
+    ...(r.estimateMinutes ? { estimateMinutes: r.estimateMinutes } : {}),
+    ...(place.triage ? { triage: true } : {}),
+  };
   const days: Day[] = [];
   let filled = false;
   if (place.addToMyDay) {
@@ -210,7 +225,7 @@ export function createFromQuickAdd(
   return {
     edit: { lists, tasks: [task], days },
     task,
-    listName: lists[0]?.name ?? s.lists[listId]?.name ?? 'list',
+    listName: place.triage ? 'triage' : (lists[0]?.name ?? s.lists[listId]?.name ?? 'list'),
     addedToMyDay: place.addToMyDay,
     filled,
     undo: (s2, c2) => {
@@ -300,11 +315,22 @@ export function update(
   s: Snapshot,
   c: Clock,
   id: string,
-  patch: Partial<Pick<Task, 'title' | 'listId' | 'due' | 'waitingOn' | 'followUp'>>,
+  patch: Partial<
+    Pick<
+      Task,
+      'title' | 'listId' | 'due' | 'waitingOn' | 'followUp' | 'dueTime' | 'estimateMinutes'
+    >
+  >,
 ): CommandResult | null {
   const task = liveTask(s, id);
   if (!task) return null;
-  const next = patchTask(task, patch, c.now);
+  // A time belongs to a date: clearing the date clears it. Picking a list files a triaged task.
+  const full = {
+    ...patch,
+    ...(patch.due === null ? { dueTime: null } : {}),
+    ...(patch.listId && task.triage ? { triage: false } : {}),
+  };
+  const next = patchTask(task, full, c.now);
   return { edit: { tasks: [next], days: leavesMyDay(s, c, task, next) } };
 }
 
@@ -461,6 +487,7 @@ export interface ListDetails {
   why?: string | null;
   periodStart?: DateStr | null;
   periodEnd?: DateStr | null;
+  schedule?: List['schedule'];
 }
 
 /**
@@ -486,10 +513,14 @@ export function updateListDetails(
     ...(patch.why !== undefined ? { why: text(patch.why, 160) } : {}),
     ...(patch.periodStart !== undefined ? { periodStart: patch.periodStart || null } : {}),
     ...(patch.periodEnd !== undefined ? { periodEnd: patch.periodEnd || null } : {}),
+    ...(patch.schedule !== undefined ? { schedule: patch.schedule } : {}),
   };
   if (next.focus && !list.focus && !next.periodStart) next.periodStart = c.today;
-  const same = (k: keyof List) => (next[k] ?? null) === (list[k] ?? null);
-  if ((['name', 'focus', 'goal', 'why', 'periodStart', 'periodEnd'] as const).every(same)) {
+  const same = (k: keyof List) =>
+    JSON.stringify(next[k] ?? null) === JSON.stringify(list[k] ?? null);
+  if (
+    (['name', 'focus', 'goal', 'why', 'periodStart', 'periodEnd', 'schedule'] as const).every(same)
+  ) {
     return null;
   }
   return { edit: { lists: [{ ...next, updatedAt: c.now }] } };
@@ -616,4 +647,116 @@ export function updateSettings(
 
 export function logFocusSession(s: Omit<FocusSession, 'id' | 'rev'>): CommandResult {
   return { edit: { focusSessions: [{ ...s, id: newId('f'), rev: 0 }] } };
+}
+
+// ---------------------------------------------------------------------------
+// Daily screens: star, pull in, triage, mode, timer
+
+export function toggleStar(s: Snapshot, c: Clock, id: string): CommandResult | null {
+  const task = liveTask(s, id);
+  if (!task) return null;
+  return { edit: { tasks: [patchTask(task, { important: !task.important }, c.now)] } };
+}
+
+/** Pull in: date an undated task today, so Today shows it. */
+export function pullInToday(s: Snapshot, c: Clock, id: string): CommandResult | null {
+  const task = liveTask(s, id);
+  if (!task || task.due === c.today) return null;
+  return { edit: { tasks: [patchTask(task, { due: c.today }, c.now)] } };
+}
+
+/** Files a task into a list (triage); `keep` files it where it already is. */
+export function fileTask(s: Snapshot, c: Clock, id: string, listId: string): CommandResult | null {
+  const task = liveTask(s, id);
+  const list = s.lists[listId];
+  if (!task || !list || list.deleted) return null;
+  if (task.listId === listId && !task.triage) return null;
+  return { edit: { tasks: [patchTask(task, { listId, triage: false }, c.now)] } };
+}
+
+export function setMode(
+  s: Snapshot,
+  c: Clock,
+  listId: string | null,
+  modeBlock?: string,
+): CommandResult | null {
+  const mode = listId && s.lists[listId] && !s.lists[listId]!.deleted ? listId : null;
+  if ((s.settings.mode ?? null) === mode && modeBlock === undefined) return null;
+  return {
+    edit: {
+      settings: {
+        ...s.settings,
+        mode,
+        ...(modeBlock !== undefined ? { modeBlock } : {}),
+        updatedAt: c.now,
+      },
+    },
+  };
+}
+
+export function markTriageSeen(s: Snapshot, c: Clock): CommandResult | null {
+  if (s.settings.triageSeen === c.today) return null;
+  return { edit: { settings: { ...s.settings, triageSeen: c.today, updatedAt: c.now } } };
+}
+
+/**
+ * Starts the timer on a task. Only one runs: a timer on another task stops
+ * and its time is logged. Starting the paused task resumes it.
+ */
+export function startTimer(s: Snapshot, c: Clock, taskId: string): CommandResult | null {
+  const task = liveTask(s, taskId);
+  if (!task || task.status !== 'open') return null;
+  const current = s.settings.timer ?? null;
+  if (current?.taskId === taskId) {
+    if (!current.pausedAt) return null;
+    return {
+      edit: { settings: { ...s.settings, timer: resumedTimer(current, c.now), updatedAt: c.now } },
+    };
+  }
+  const focusSessions: FocusSession[] = current
+    ? [{ ...timerSession(current, c.now, false, newId('f')), rev: 0 }]
+    : [];
+  return {
+    edit: {
+      settings: { ...s.settings, timer: newTimer(task, c.now), updatedAt: c.now },
+      focusSessions,
+    },
+  };
+}
+
+export function pauseTimer(s: Snapshot, c: Clock): CommandResult | null {
+  const t = s.settings.timer;
+  if (!t || t.pausedAt) return null;
+  return { edit: { settings: { ...s.settings, timer: pausedTimer(t, c.now), updatedAt: c.now } } };
+}
+
+export function resumeTimer(s: Snapshot, c: Clock): CommandResult | null {
+  const t = s.settings.timer;
+  if (!t?.pausedAt) return null;
+  return { edit: { settings: { ...s.settings, timer: resumedTimer(t, c.now), updatedAt: c.now } } };
+}
+
+/**
+ * Stops the timer and logs its time. `done` also completes the task (a
+ * repeating one spawns its next occurrence).
+ */
+export function stopTimer(
+  s: Snapshot,
+  c: Clock,
+  done: boolean,
+): CommandResult<{ taskId: string; minutes: number }> | null {
+  const t = s.settings.timer;
+  if (!t) return null;
+  const session = timerSession(t, c.now, done, newId('f'));
+  const settings = { ...s.settings, timer: null, updatedAt: c.now };
+  const completed = done ? complete({ ...s, settings }, c, t.taskId) : null;
+  return {
+    edit: {
+      settings,
+      focusSessions: [{ ...session, rev: 0 }],
+      tasks: completed?.edit.tasks ?? [],
+    },
+    taskId: t.taskId,
+    minutes: session.actualMinutes,
+  };
 }

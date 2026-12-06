@@ -45,11 +45,22 @@ describe('autoArchiveDrop', () => {
   it('archives Drop tasks untouched for 14 days and stamps them for sync', async () => {
     const m = await openManager();
     const listId = listOf(m);
-    const stale = newTask({ title: 'stale', listId, important: false }, '2026-09-01T09:00:00.000Z');
-    const fresh = newTask({ title: 'fresh', listId, important: false }, '2026-09-25T09:00:00.000Z');
-    put(m, [stale, fresh]);
+    const dropped = (t: ReturnType<typeof newTask>) => ({ ...t, dropped: true });
+    const stale = dropped(
+      newTask({ title: 'stale', listId, important: false }, '2026-09-01T09:00:00.000Z'),
+    );
+    const fresh = dropped(
+      newTask({ title: 'fresh', listId, important: false }, '2026-09-25T09:00:00.000Z'),
+    );
+    // Unstarred but never dropped: an ordinary task, never archived automatically.
+    const ordinary = newTask(
+      { title: 'ordinary', listId, important: false },
+      '2026-09-01T09:00:00.000Z',
+    );
+    put(m, [stale, fresh, ordinary]);
     const revBefore = m.store.rev;
     expect(autoArchiveDrop(m, new Date('2026-09-27T09:00:00Z'))).toBe(1);
+    expect(m.store.tasks[ordinary.id]?.status).toBe('open');
     expect(m.store.tasks[stale.id]?.status).toBe('archived');
     expect(m.store.tasks[stale.id]?.history.at(-1)?.type).toBe('archived');
     expect(m.store.tasks[stale.id]?.rev).toBeGreaterThan(revBefore);

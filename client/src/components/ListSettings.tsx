@@ -4,7 +4,17 @@ import { updateListDetails } from '../data/actions';
 import { useToday } from '../lib/time';
 import { Modal } from './Modal';
 
-/** List settings: name, focus, goal, why and the focus period. Saves on Save. */
+const WEEK = [
+  { day: 1, short: 'M', name: 'Monday' },
+  { day: 2, short: 'T', name: 'Tuesday' },
+  { day: 3, short: 'W', name: 'Wednesday' },
+  { day: 4, short: 'T', name: 'Thursday' },
+  { day: 5, short: 'F', name: 'Friday' },
+  { day: 6, short: 'S', name: 'Saturday' },
+  { day: 0, short: 'S', name: 'Sunday' },
+];
+
+/** List settings: name, focus, goal, why, the focus period and the mode schedule. Saves on Save. */
 export function ListSettings({ list, onClose }: { list: List; onClose: () => void }) {
   const today = useToday();
   const [name, setName] = useState(list.name);
@@ -13,6 +23,9 @@ export function ListSettings({ list, onClose }: { list: List; onClose: () => voi
   const [why, setWhy] = useState(list.why ?? '');
   const [start, setStart] = useState(list.periodStart ?? '');
   const [end, setEnd] = useState(list.periodEnd ?? '');
+  const [days, setDays] = useState<number[]>(list.schedule?.days ?? []);
+  const [blockStart, setBlockStart] = useState(list.schedule?.start ?? '20:00');
+  const [blockEnd, setBlockEnd] = useState(list.schedule?.end ?? '21:00');
   const endBeforeStart = !!start && !!end && end < start;
 
   const toggleFocus = () => {
@@ -30,6 +43,8 @@ export function ListSettings({ list, onClose }: { list: List; onClose: () => voi
       why,
       periodStart: start || null,
       periodEnd: end || null,
+      // No days = no schedule.
+      schedule: days.length ? { days, start: blockStart, end: blockEnd } : null,
     });
     onClose();
   };
@@ -115,6 +130,55 @@ export function ListSettings({ list, onClose }: { list: List; onClose: () => voi
             />
           </label>
         </div>
+        <fieldset className="list-settings__schedule">
+          <legend>
+            <strong>Mode schedule</strong>
+            <span className="list-settings__hint">
+              In these hours this list becomes the mode. Leave the days empty for none.
+            </span>
+          </legend>
+          <div className="repeat__days" role="group" aria-label="Days">
+            {WEEK.map((w) => {
+              const on = days.includes(w.day);
+              return (
+                <button
+                  key={w.day}
+                  type="button"
+                  className="repeat__day"
+                  aria-pressed={on}
+                  aria-label={w.name}
+                  onClick={() =>
+                    setDays(on ? days.filter((d) => d !== w.day) : [...days, w.day].sort())
+                  }
+                >
+                  {w.short}
+                </button>
+              );
+            })}
+          </div>
+          {days.length > 0 && (
+            <div className="list-settings__dates">
+              <label className="list-settings__field">
+                <span>From</span>
+                <input
+                  className="field num"
+                  type="time"
+                  value={blockStart}
+                  onChange={(e) => e.target.value && setBlockStart(e.target.value)}
+                />
+              </label>
+              <label className="list-settings__field">
+                <span>To</span>
+                <input
+                  className="field num"
+                  type="time"
+                  value={blockEnd}
+                  onChange={(e) => e.target.value && setBlockEnd(e.target.value)}
+                />
+              </label>
+            </div>
+          )}
+        </fieldset>
         {endBeforeStart && (
           <p className="list-settings__error" role="alert">
             The period ends before it starts.

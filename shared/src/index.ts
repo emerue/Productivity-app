@@ -9,6 +9,7 @@ export * from './quickadd.js';
 export * from './repeat.js';
 export * from './day.js';
 export * from './lists.js';
+export * from './now.js';
 export * as commands from './commands.js';
 export {
   placeQuickAdd,

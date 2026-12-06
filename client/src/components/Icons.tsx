@@ -182,3 +182,40 @@ export function RepeatIcon({ size = 14, className }: IconProps) {
     </svg>
   );
 }
+
+export function SendIcon({ size = 20, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M4 12l15-7-5 15-2.5-6.5L4 12z" {...stroke} />
+    </svg>
+  );
+}
+
+/** Star: outline, or filled when `filled`. */
+export function StarIcon({ size = 18, className, filled }: IconProps & { filled?: boolean }) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path
+        d="M12 3.8l2.5 5.1 5.6.8-4 3.9.9 5.6-5-2.7-5 2.7.9-5.6-4-3.9 5.6-.8L12 3.8z"
+        {...stroke}
+        fill={filled ? 'currentColor' : 'none'}
+      />
+    </svg>
+  );
+}
+
+export function PauseIcon({ size = 18, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M9 6v12M15 6v12" {...stroke} strokeWidth={2.4} />
+    </svg>
+  );
+}
+
+export function MenuIcon({ size = 22, className }: IconProps) {
+  return (
+    <svg {...base(size)} className={className}>
+      <path d="M4 7h16M4 12h16M4 17h16" {...stroke} />
+    </svg>
+  );
+}

@@ -559,3 +559,63 @@ describe('Apps Script', () => {
     expect(f.Q4).toContain('"Acecore"'); // Acecore view
   });
 });
+
+describe('daily redesign columns', () => {
+  it('sends time spent, estimate, due time, and "Triage" for unfiled tasks', async () => {
+    const m = await openManager();
+    const t = task(m, 'Pricing page', {
+      due: '2026-12-06',
+      dueTime: '15:00',
+      estimateMinutes: 30,
+      triage: true,
+    });
+    push(m, {
+      tasks: [t],
+      focusSessions: [
+        {
+          id: 'f_session1',
+          taskId: t.id,
+          start: '2026-12-06T09:00:00.000Z',
+          plannedMinutes: 30,
+          actualMinutes: 25.5,
+          completed: false,
+          rev: 0,
+        },
+      ],
+    });
+    expect(taskRow(m.store.tasks[t.id]!, m.store, NOW)).toMatchObject({
+      tags: 'Triage',
+      time_spent_minutes: 25.5,
+      estimate_minutes: 30,
+      due_time: '15:00',
+    });
+  });
+
+  it('a logged session re-sends its task', async () => {
+    const m = await openManager();
+    const { calls, fetchFn } = fakeScript();
+    const sheet = await startSheet(m, fetchFn);
+    const t = task(m, 'Timed');
+    push(m, { tasks: [t] });
+    await sheet.flush();
+    push(m, {
+      focusSessions: [
+        {
+          id: 'f_session2',
+          taskId: t.id,
+          start: '2026-12-06T09:00:00.000Z',
+          plannedMinutes: 0,
+          actualMinutes: 12,
+          completed: true,
+          rev: 0,
+        },
+      ],
+    });
+    await sheet.flush();
+    expect(ofKind(calls, 'tasks').at(-1)!.rows[0]).toMatchObject({
+      title: 'Timed',
+      time_spent_minutes: 12,
+    });
+    await sheet.stop();
+  });
+});

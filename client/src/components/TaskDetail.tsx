@@ -1,11 +1,11 @@
-import { isInDay, QUADRANT_LABEL, quadrantOf, type Task } from '@frog/shared';
+import { QUADRANT_LABEL, quadrantOf, timeSpentMinutes, type Task } from '@frog/shared';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  addToMyDay,
+  pullInToday,
+  startTimer,
+  toggleStar,
   liveLists,
-  makeFrog,
-  removeFromMyDay,
   removeTask,
   reopen,
   unarchive,
@@ -15,6 +15,7 @@ import { useData } from '../data/store';
 import { useUI } from '../data/ui';
 import { requestComplete } from '../lib/complete';
 import { useIsDesktop, useTaskDetail } from '../lib/hooks';
+import { formatMinutes } from '../lib/daily';
 import { useToday } from '../lib/time';
 import { CheckCircle } from './CheckCircle';
 import { CloseIcon } from './Icons';
@@ -79,11 +80,10 @@ function DetailBody({
   const { params } = useTaskDetail();
   const today = useToday();
   const lists = useData((s) => s.lists);
-  const day = useData((s) => s.days[today]);
   const urgency = useUrgency();
   const quadrant = quadrantOf(task, urgency);
-  const inMyDay = isInDay(day, task.id);
-  const isFrog = day?.frog === task.id;
+  const sessions = useData((s) => s.focusSessions);
+  const spent = timeSpentMinutes(task.id, sessions);
   const waitingRef = useRef<HTMLInputElement>(null);
   const focusField = params.get('focus');
   const done = task.status === 'done';
@@ -110,21 +110,13 @@ function DetailBody({
           <Menu
             label="Task options"
             items={[
+              !archived && {
+                label: task.important ? 'Unstar' : 'Star',
+                onSelect: () => toggleStar(task.id),
+              },
               !done &&
                 !archived &&
-                !inMyDay && { label: 'Add to My Day', onSelect: () => addToMyDay(task.id) },
-              !done &&
-                inMyDay && {
-                  label: 'Remove from My Day',
-                  onSelect: () => removeFromMyDay(task.id),
-                },
-              !done &&
-                !archived &&
-                task.important &&
-                !isFrog && {
-                  label: "Make today's Frog",
-                  onSelect: () => makeFrog(task.id),
-                },
+                task.due !== today && { label: 'Do today', onSelect: () => pullInToday(task.id) },
               archived && { label: 'Restore', onSelect: () => unarchive(task.id) },
               {
                 label: 'Delete',
@@ -156,6 +148,56 @@ function DetailBody({
                 value={task.due ?? ''}
                 onChange={(e) => updateTask(task.id, { due: e.target.value || null })}
               />
+            </dd>
+          </div>
+          <div className="meta-field">
+            <dt>
+              <label htmlFor="detail-time">Time</label>
+            </dt>
+            <dd>
+              <input
+                id="detail-time"
+                className="meta-input num"
+                type="time"
+                value={task.dueTime ?? ''}
+                onChange={(e) =>
+                  updateTask(task.id, {
+                    dueTime: e.target.value || null,
+                    // A time needs a date: today unless one is set.
+                    ...(e.target.value && !task.due ? { due: today } : {}),
+                  })
+                }
+              />
+            </dd>
+          </div>
+          <div className="meta-field">
+            <dt>
+              <label htmlFor="detail-estimate">Estimate (min)</label>
+            </dt>
+            <dd>
+              <input
+                id="detail-estimate"
+                className="meta-input num"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={1440}
+                placeholder="—"
+                defaultValue={task.estimateMinutes ?? ''}
+                key={task.estimateMinutes ?? ''}
+                onBlur={(e) => {
+                  const n = Math.round(Number(e.target.value));
+                  const v =
+                    e.target.value === ''
+                      ? null
+                      : n >= 1 && n <= 1440
+                        ? n
+                        : (task.estimateMinutes ?? null);
+                  if (v !== (task.estimateMinutes ?? null))
+                    updateTask(task.id, { estimateMinutes: v });
+                }}
+              />
+              {spent > 0 && <span className="meta-note">{formatMinutes(spent)} spent</span>}
             </dd>
           </div>
           {!archived && (
@@ -247,7 +289,10 @@ function DetailBody({
         <div className="detail__footer">
           <button
             className="btn btn--primary btn--block"
-            onClick={() => navigate(`/focus/${task.id}`)}
+            onClick={() => {
+              startTimer(task.id);
+              navigate('/now');
+            }}
           >
             Start
           </button>

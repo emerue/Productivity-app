@@ -1,4 +1,4 @@
-import { newTask } from '@frog/shared';
+import { newTask, SCHEMA_VERSION } from '@frog/shared';
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -121,7 +121,7 @@ describe('data endpoints', () => {
     const r = await s.request('GET', '/api/export');
     expect(r.status).toBe(200);
     expect(r.headers.get('content-disposition')).toMatch(/attachment; filename="frog-store-/);
-    expect(r.json.schemaVersion).toBe(1);
+    expect(r.json.schemaVersion).toBe(SCHEMA_VERSION);
   });
 
   it('imports a valid store after backing up the current one', async () => {

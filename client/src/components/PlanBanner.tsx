@@ -13,7 +13,7 @@ export function PlanBanner({ today }: { today: DateStr }) {
   return (
     <div className="plan-banner" role="region" aria-label="Plan tomorrow">
       <p>Plan tomorrow. Takes a minute.</p>
-      <Link to="/plan" className="btn btn--secondary btn--small">
+      <Link to="/plan/day" className="btn btn--secondary btn--small">
         Plan
       </Link>
     </div>

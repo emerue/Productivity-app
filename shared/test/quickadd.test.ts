@@ -15,7 +15,8 @@ const parse = (s: string) => parseQuickAdd(s, ctx);
 
 describe('parseQuickAdd', () => {
   it('handles the acceptance example', () => {
-    const r = parse('Send CSAT evidence @heirs ^thu !u');
+    // New tasks start unstarred; `*` stars (the redesign's Important).
+    const r = parse('Send CSAT evidence @heirs ^thu !u *');
     expect(r.title).toBe('Send CSAT evidence');
     expect(r.listId).toBe('l_heirs');
     expect(r.due).toBe('2026-10-01');
@@ -27,7 +28,7 @@ describe('parseQuickAdd', () => {
   it('leaves plain text alone with defaults', () => {
     expect(parse('  Call supplier  ')).toMatchObject({
       title: 'Call supplier',
-      important: true,
+      important: false,
       urgentFlag: false,
       due: null,
       listId: null,
@@ -145,5 +146,64 @@ describe('parseDueToken', () => {
     expect(parseDueToken('2026-02-30', today)).toBeNull();
     expect(parseDueToken('12xyz', today)).toBeNull();
     expect(parseDueToken('mo', today)).toBeNull();
+  });
+});
+
+describe('capture bar grammar', () => {
+  it('#list picks a list like @list', () => {
+    expect(parse('Ship it #heirs').listId).toBe('l_heirs');
+    expect(parse('Ship it #newthing').newListName).toBe('newthing');
+  });
+
+  it('reads plain date words', () => {
+    // today = 2026-09-27 (Sunday)
+    expect(parse('Call Ada tomorrow').due).toBe('2026-09-28');
+    expect(parse('Call Ada fri').due).toBe('2026-10-02');
+    expect(parse('Call Ada friday').due).toBe('2026-10-02');
+    expect(parse('Call Ada today').due).toBe('2026-09-27');
+    expect(parse('Pay rent 1oct').due).toBe('2026-10-01');
+    expect(parse('Call Ada tomorrow').title).toBe('Call Ada');
+  });
+
+  it('reads times; a time alone means today', () => {
+    expect(parse('Standup 9am')).toMatchObject({ dueTime: '09:00', due: '2026-09-27' });
+    expect(parse('Review 3pm fri')).toMatchObject({ dueTime: '15:00', due: '2026-10-02' });
+    expect(parse('Call 3:30pm').dueTime).toBe('15:30');
+    expect(parse('Call 15:30').dueTime).toBe('15:30');
+    expect(parse('Midnight 12am').dueTime).toBe('00:00');
+    expect(parse('Noon 12pm').dueTime).toBe('12:00');
+    expect(parse('Odd 25:00').dueTime).toBeNull();
+  });
+
+  it('reads estimates and the star', () => {
+    expect(parse('Write ~30m').estimateMinutes).toBe(30);
+    expect(parse('Write ~1h').estimateMinutes).toBe(60);
+    expect(parse('Write ~1.5h').estimateMinutes).toBe(90);
+    expect(parse('Write ~45').estimateMinutes).toBe(45);
+    expect(parse('Write *').important).toBe(true);
+    expect(parse('Write *daily').important).toBe(false);
+  });
+
+  it('marks plain-word tokens as bare, and keeps words the user un-chipped', () => {
+    const r = parse('Buy friday snacks');
+    expect(r.tokens[0]).toMatchObject({ kind: 'due', bare: true });
+    const kept = parseQuickAdd('Buy friday snacks', { lists, today, literal: new Set(['friday']) });
+    expect(kept).toMatchObject({ title: 'Buy friday snacks', due: null, tokens: [] });
+  });
+
+  it('leaves "tom" and ordinary numbers alone', () => {
+    expect(parse('Ask tom about it').due).toBeNull();
+    expect(parse('Buy 3 eggs').tokens).toEqual([]);
+  });
+
+  it('the full capture example', () => {
+    expect(parse('Pricing page #heirs fri 3pm ~30m *')).toMatchObject({
+      title: 'Pricing page',
+      listId: 'l_heirs',
+      due: '2026-10-02',
+      dueTime: '15:00',
+      estimateMinutes: 30,
+      important: true,
+    });
   });
 });

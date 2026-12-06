@@ -3,6 +3,7 @@ import {
   isInDay,
   listProgress,
   liveLists,
+  timeSpentMinutes,
   logicalDate,
   QUADRANT_LABEL,
   quadrantOf,
@@ -25,9 +26,13 @@ export const TASK_COLUMNS = [
   'quadrant',
   'important',
   'in_my_day',
+  // Added with the daily redesign; at the end so existing sheets keep their columns.
+  'time_spent_minutes',
+  'estimate_minutes',
+  'due_time',
 ] as const;
 
-export type TaskRow = Record<(typeof TASK_COLUMNS)[number], string | boolean | null>;
+export type TaskRow = Record<(typeof TASK_COLUMNS)[number], string | number | boolean | null>;
 
 /**
  * The nightly job moves tasks completed over 90 days ago to the yearly archive
@@ -48,7 +53,8 @@ export function taskRow(task: Task, store: Store, now: Date = new Date()): TaskR
   return {
     task_id: task.id,
     title: task.title,
-    tags: store.lists[task.listId]?.name ?? '',
+    // Unfiled tasks wait in triage; their list is only a placeholder.
+    tags: task.triage ? 'Triage' : (store.lists[task.listId]?.name ?? ''),
     status: task.status,
     due_date: task.due,
     created_at: task.createdAt,
@@ -58,6 +64,9 @@ export function taskRow(task: Task, store: Store, now: Date = new Date()): TaskR
     quadrant: QUADRANT_LABEL[quadrant],
     important: task.important,
     in_my_day: !deleted && task.status === 'open' && isInDay(store.days[today], task.id),
+    time_spent_minutes: timeSpentMinutes(task.id, store.focusSessions),
+    estimate_minutes: task.estimateMinutes ?? null,
+    due_time: task.dueTime ?? null,
   };
 }
 

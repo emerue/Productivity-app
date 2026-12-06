@@ -119,9 +119,9 @@ describe('task operations', () => {
 
 describe('shouldAutoArchive', () => {
   const ctx = { today: '2026-10-20', urgencyWindowDays: 2, dropArchiveDays: 14 };
-  const dropTaskT = task({ important: false, urgentFlag: false });
+  const dropTaskT = task({ important: false, urgentFlag: false, dropped: true });
 
-  it('archives Drop tasks untouched for the configured days', () => {
+  it('archives explicitly dropped tasks untouched for the configured days', () => {
     expect(shouldAutoArchive(dropTaskT, ctx)).toBe(true);
     expect(shouldAutoArchive(dropTaskT, { ...ctx, today: '2026-10-10' })).toBe(false);
   });
@@ -129,6 +129,10 @@ describe('shouldAutoArchive', () => {
   it('counts step edits as updates', () => {
     const touched = addSubtask(dropTaskT, 'x', '2026-10-15T09:00:00.000Z').task;
     expect(shouldAutoArchive(touched, ctx)).toBe(false);
+  });
+
+  it('never archives an ordinary unstarred task (not explicitly dropped)', () => {
+    expect(shouldAutoArchive(task({ important: false, urgentFlag: false }), ctx)).toBe(false);
   });
 
   it('ignores other quadrants and closed tasks', () => {

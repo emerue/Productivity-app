@@ -4,7 +4,6 @@ import { Link, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from '../components/Icons';
 import { Menu } from '../components/Menu';
 import { Modal } from '../components/Modal';
-import { QuickAddInline } from '../components/QuickAdd';
 import { TaskRow } from '../components/TaskRow';
 import { deleteList, liveLists, renameList, unarchive } from '../data/actions';
 import { useData } from '../data/store';
@@ -13,7 +12,8 @@ import { closedTasks, rankByQuadrant, useUrgency } from '../lib/queries';
 import { useIsDesktop, useTaskDetail } from '../lib/hooks';
 import { useVisibleTasks } from '../lib/keyboard';
 import { readTaskSort, sortTasks, TASK_SORTS, writeTaskSort, type TaskSort } from '../lib/sort';
-import { formatDateLong, periodLeft, useToday } from '../lib/time';
+import { useToday } from '../lib/time';
+import { GoalBanner } from '../components/GoalBanner';
 import { ListSettings } from '../components/ListSettings';
 
 function BackToLists() {
@@ -183,26 +183,6 @@ function ListToolbar({
   );
 }
 
-/** Goal, why and time left, above the tasks of any list that has a goal. */
-function GoalBanner({ list }: { list: List }) {
-  const today = useToday();
-  if (!list.goal) return null;
-  const left = periodLeft(list.periodEnd, today);
-  const ended = !!list.periodEnd && list.periodEnd < today;
-  return (
-    <aside className="goal-banner" aria-label="List goal" data-ended={ended || undefined}>
-      <p className="goal-banner__goal">{list.goal}</p>
-      {list.why && <p className="goal-banner__why">{list.why}</p>}
-      {left && (
-        <p className="goal-banner__left num">
-          {left}
-          {!ended && list.periodEnd ? ` · ends ${formatDateLong(list.periodEnd, today)}` : ''}
-        </p>
-      )}
-    </aside>
-  );
-}
-
 function OneList({ list }: { list: List }) {
   const today = useToday();
   const isDesktop = useIsDesktop();
@@ -217,7 +197,10 @@ function OneList({ list }: { list: List }) {
   };
 
   const { groups, flat, done, total } = useMemo(() => {
-    const inList = Object.values(tasks).filter((t) => !t.deleted && t.listId === list.id);
+    // Unfiled (triage) tasks only show in triage until filed.
+    const inList = Object.values(tasks).filter(
+      (t) => !t.deleted && t.listId === list.id && !t.triage,
+    );
     const { ranked, groups: g } = rankByQuadrant(inList, lingering, ctx);
     const f = sort === 'priority' ? ranked : sortTasks(ranked, sort);
     const d = inList
@@ -238,7 +221,6 @@ function OneList({ list }: { list: List }) {
     <section className="screen list-view">
       <div className="screen-top">
         <ListHeader list={list} taskCount={total} />
-        <QuickAddInline />
         {flat.length > 0 && <ListToolbar count={openCount} sort={sort} onSort={changeSort} />}
       </div>
       <GoalBanner list={list} />

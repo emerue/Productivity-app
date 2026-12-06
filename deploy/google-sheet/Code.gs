@@ -27,6 +27,9 @@ var SHEETS = {
       'quadrant',
       'important',
       'in_my_day',
+      'time_spent_minutes',
+      'estimate_minutes',
+      'due_time',
     ],
     dates: ['due_date'],
     times: ['created_at', 'completed_at', 'updated_at'],
@@ -170,7 +173,7 @@ function setupDashboard() {
   dash.clear();
   var cells = dashboardFormulas();
   for (var a1 in cells) dash.getRange(a1).setFormula(cells[a1]);
-  dash.getRangeList(['A3', 'G3', 'J3', 'M3', 'Q3']).setFontWeight('bold');
+  dash.getRangeList(['A3', 'G3', 'J3', 'M3', 'Q3', 'V3']).setFontWeight('bold');
   dash.getRange('A4:E4').setFontWeight('bold');
   dash.getRange('A1').setFontSize(14).setFontWeight('bold');
 }
@@ -178,7 +181,7 @@ function setupDashboard() {
 /**
  * Cell → formula (en-US syntax, as Apps Script requires). Blocks sit side by
  * side and spill downwards: Focus lists (A–E), open per list (G–H), this week
- * (J–K), overdue (M–O), Acecore (Q–T).
+ * (J–K), overdue (M–O), Acecore (Q–T), time spent per list (V–W).
  */
 function dashboardFormulas() {
   var live = 'Tasks!I2:I=FALSE';
@@ -226,5 +229,10 @@ function dashboardFormulas() {
       '=IFERROR(SORT(FILTER({Tasks!B2:B,Tasks!D2:D,Tasks!E2:E,Tasks!J2:J},Tasks!C2:C="Acecore",' +
       live +
       '),2,FALSE,3,TRUE),"No Acecore tasks yet")',
+
+    V3: '="Time spent per list (hours)"',
+    V4:
+      '=IFERROR(QUERY(Tasks!A1:O,"select C, sum(M)/60 where M > 0 and I = false ' +
+      "group by C order by sum(M)/60 desc label C 'List', sum(M)/60 'Hours'\",1),\"No time logged yet\")",
   };
 }

@@ -159,6 +159,12 @@ export class SheetSync {
         // resend every open task rather than guess which ones left.
         if (key === this.today()) this.enqueue(this.openTaskIds());
         break;
+      case 'focusSessions': {
+        // A logged session changes its task's time spent.
+        const session = store.focusSessions[key];
+        if (session) this.enqueue([session.taskId]);
+        break;
+      }
       case 'all':
         this.enqueueAll();
         break;

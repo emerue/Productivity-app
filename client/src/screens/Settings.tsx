@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronLeft } from '../components/Icons';
 import { api, ApiError } from '../data/api';
-import { liveLists, updateSettings } from '../data/actions';
+import { updateSettings } from '../data/actions';
 import { useData } from '../data/store';
 import { reloadFromServer, signOut, syncNow } from '../data/sync';
 import { askConfirm, showToast } from '../data/ui';
@@ -196,7 +196,6 @@ function isIosBrowser(): boolean {
 export function SettingsScreen() {
   const navigate = useNavigate();
   const settings = useData((s) => s.settings);
-  const lists = useData((s) => s.lists);
   const online = useData((s) => s.sync.online);
   const outboxSize = useData((s) => Object.keys(s.outbox).length);
   const [iosTip, setIosTip] = useState(
@@ -250,7 +249,7 @@ export function SettingsScreen() {
   return (
     <section className="screen settings">
       <header className="screen-head">
-        <Link to="/" className="icon-btn back-link settings__back" aria-label="Back to My Day">
+        <Link to="/today" className="icon-btn back-link settings__back" aria-label="Back to Today">
           <ChevronLeft />
         </Link>
         <h1>Settings</h1>
@@ -280,6 +279,21 @@ export function SettingsScreen() {
           value={settings.planTime}
           onChange={(e) =>
             /^\d{2}:\d{2}$/.test(e.target.value) && set({ planTime: e.target.value })
+          }
+        />
+      </Row>
+      <Row
+        label="Triage at"
+        htmlFor="triage-time"
+        hint="Unfiled tasks are shown once a day from this time."
+      >
+        <input
+          id="triage-time"
+          className="field setting__time num"
+          type="time"
+          value={settings.triageTime ?? '21:00'}
+          onChange={(e) =>
+            /^\d{2}:\d{2}$/.test(e.target.value) && set({ triageTime: e.target.value })
           }
         />
       </Row>
@@ -317,20 +331,6 @@ export function SettingsScreen() {
       </Row>
 
       <h2 className="settings__group">Tasks</h2>
-      <Row label="Default list" htmlFor="default-list" hint="Used when quick add has no @list.">
-        <select
-          id="default-list"
-          className="field setting__select"
-          value={settings.defaultListId}
-          onChange={(e) => set({ defaultListId: e.target.value })}
-        >
-          {liveLists(lists).map((l) => (
-            <option key={l.id} value={l.id}>
-              {l.name}
-            </option>
-          ))}
-        </select>
-      </Row>
       <Row label="Urgent when due within" htmlFor="urgency" hint="Days. Overdue always counts.">
         <NumberField
           id="urgency"
@@ -350,25 +350,7 @@ export function SettingsScreen() {
         />
       </Row>
 
-      <h2 className="settings__group">Focus</h2>
-      <Row label="Timer lengths" hint="Minutes.">
-        <div className="setting__presets">
-          {settings.timerPresets.map((m, i) => (
-            <NumberField
-              key={`${i}-${m}`}
-              label={`Timer length ${i + 1}`}
-              value={m}
-              min={1}
-              max={240}
-              onSave={(v) => {
-                const next = [...settings.timerPresets];
-                next[i] = v;
-                set({ timerPresets: next });
-              }}
-            />
-          ))}
-        </div>
-      </Row>
+      <h2 className="settings__group">Timer</h2>
       <Row label="Keep the screen on">
         <Switch
           label="Keep the screen on"

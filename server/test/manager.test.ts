@@ -198,3 +198,49 @@ describe('sync', () => {
     expect(m.sync({ sinceRev: 999, changes: empty }, NOW).changes.tasks).toHaveLength(1);
   });
 });
+
+describe('migration to v2 (daily redesign)', () => {
+  it('clears stars once, keeps deliberate drops as dropped, bumps revs, backs up first', async () => {
+    const { migrations } = await import('../src/migrations/index.js');
+    const { createSeedStore, newTask, StoreSchema } = await import('@frog/shared');
+    const seed = createSeedStore('2026-12-01T00:00:00.000Z');
+    const listId = Object.keys(seed.lists)[0]!;
+    const at = '2026-12-01T00:00:00.000Z';
+    const starred = newTask({ title: 'starred', listId, important: true }, at);
+    const droppedT = newTask({ title: 'dropped', listId, important: false }, at);
+    const delegate = {
+      ...newTask({ title: 'delegate', listId, important: false }, at),
+      urgentFlag: true,
+    };
+    const v1 = {
+      ...seed,
+      schemaVersion: 1,
+      rev: 10,
+      tasks: { [starred.id]: starred, [droppedT.id]: droppedT, [delegate.id]: delegate },
+    };
+    const v2 = migrations[0]!.up(v1 as unknown as Record<string, unknown>) as typeof seed;
+    expect(v2.schemaVersion).toBe(2);
+    expect(v2.tasks[starred.id]).toMatchObject({ important: false });
+    expect(v2.tasks[starred.id]!.dropped).toBeUndefined();
+    expect(v2.tasks[droppedT.id]).toMatchObject({ important: false, dropped: true });
+    expect(v2.tasks[delegate.id]).toEqual(delegate); // untouched
+    expect(v2.rev).toBe(12);
+    expect(v2.tasks[starred.id]!.rev).toBeGreaterThan(10);
+    expect(StoreSchema.safeParse(v2).success).toBe(true);
+
+    // Opening a v1 store runs it and writes a pre-migration backup first.
+    const dir = await tempDir();
+    await writeFile(path.join(dir, 'store.json'), JSON.stringify(v1));
+    let backedUp = false;
+    const m = await StoreManager.open({
+      dataDir: dir,
+      logger: quietLogger,
+      beforeMigrate: async () => {
+        backedUp = true;
+      },
+    });
+    expect(backedUp).toBe(true);
+    expect(m.store.tasks[starred.id]!.important).toBe(false);
+    await m.close();
+  });
+});

@@ -21,7 +21,6 @@ import { useMemo, useState } from 'react';
 import { Link, Navigate, useParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight } from '../components/Icons';
 import { useMoveTask } from '../components/MoveSheet';
-import { QuickAddInline } from '../components/QuickAdd';
 import { TaskRow } from '../components/TaskRow';
 import { useData } from '../data/store';
 import { useUI } from '../data/ui';
@@ -179,7 +178,6 @@ export function MatrixScreen() {
       <header className="screen-head">
         <h1>Matrix</h1>
       </header>
-      <QuickAddInline />
       {isDesktop ? (
         <MatrixGrid groups={groups} today={today} />
       ) : (

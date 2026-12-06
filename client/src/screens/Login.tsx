@@ -1,6 +1,6 @@
 import { APP_NAME } from '@frog/shared';
 import { useState, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { FrogGlyph } from '../components/Icons';
 import { ApiError } from '../data/api';
 import { useData } from '../data/store';
@@ -9,6 +9,7 @@ import { signIn } from '../data/sync';
 export function LoginScreen() {
   const status = useData((s) => s.status);
   const navigate = useNavigate();
+  const { pathname } = useLocation();
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -20,7 +21,9 @@ export function LoginScreen() {
     setError(null);
     try {
       await signIn(password);
-      navigate('/', { replace: true });
+      // Signed in, the app shows the address you were on (`/` opens Now or Today).
+      // Navigating to `/` here raced that redirect and left a blank screen.
+      if (pathname === '/login') navigate('/', { replace: true });
     } catch (err) {
       setError(
         err instanceof ApiError && err.status !== 0

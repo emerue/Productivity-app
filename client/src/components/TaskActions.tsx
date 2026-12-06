@@ -1,10 +1,10 @@
-import { isInDay, QUADRANT_LABEL, quadrantOf } from '@frog/shared';
+import { QUADRANT_LABEL, quadrantOf } from '@frog/shared';
 import { useCallback, useEffect } from 'react';
 import {
-  addToMyDay,
+  pullInToday,
   liveLists,
   moveToList,
-  removeFromMyDay,
+  toggleStar,
   removeTask,
   reopen,
   unarchive,
@@ -22,14 +22,12 @@ function ActionsFor({ taskId }: { taskId: string }) {
   const lists = useData((s) => s.lists);
   const ctx = useUrgency();
   const today = ctx.today;
-  const day = useData((s) => s.days[today]);
   const { openTask } = useTaskDetail();
   const close = useCallback(() => useUI.setState({ actionsTaskId: null }), []);
   if (!task || task.deleted) return null;
 
   const done = task.status === 'done';
   const archived = task.status === 'archived';
-  const inMyDay = isInDay(day, task.id);
   const quadrant = quadrantOf(task, ctx);
   const run = (fn: () => void) => () => {
     close();
@@ -46,15 +44,18 @@ function ActionsFor({ taskId }: { taskId: string }) {
             <span className="choice__note">Title, steps, notes</span>
           </button>
         </li>
-        {!done && !archived && (
+        {!archived && (
           <li>
-            <button
-              className="choice"
-              onClick={run(() => (inMyDay ? removeFromMyDay(task.id) : addToMyDay(task.id)))}
-            >
-              <span className="choice__label">
-                {inMyDay ? 'Remove from My Day' : 'Add to My Day'}
-              </span>
+            <button className="choice" onClick={run(() => toggleStar(task.id))}>
+              <span className="choice__label">{task.important ? 'Unstar' : 'Star'}</span>
+              <span className="choice__note">Important</span>
+            </button>
+          </li>
+        )}
+        {!done && !archived && task.due !== today && (
+          <li>
+            <button className="choice" onClick={run(() => pullInToday(task.id))}>
+              <span className="choice__label">Do today</span>
             </button>
           </li>
         )}
@@ -142,7 +143,7 @@ function ActionsFor({ taskId }: { taskId: string }) {
   );
 }
 
-/** Everything you can do to a task from its row: edit, due, list, quadrant, My Day, delete. */
+/** Everything you can do to a task from its row: edit, star, today, due, list, quadrant, delete. */
 export function TaskActions() {
   const taskId = useUI((s) => s.actionsTaskId);
   // A sticky "Undo" toast would sit on top of the sheet.

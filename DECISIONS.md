@@ -103,6 +103,12 @@ Small calls made while building. The brief's settled decisions are not repeated 
 - **The banner follows the goal, not the flag.** Any list with a goal shows it; `focus` only decides placement (first in lists, on My Day). The My Day strip is one line per focus list and links to the list, so it never competes with the day's tasks.
 - **Dialogs render on `<body>`.** The sticky screen header has its own stacking context, which trapped dialogs opened from it (List settings, Delete list) under the phone's tab bar and + button. `Modal` now uses a portal.
 
+- **Today means dated today.** The hand-picked My Day list is gone from daily use: Today shows what's due today or overdue, grouped by time of day; "Pull in" dates an undated task today in one tap. Old Day records stay (history, the sheet's in_my_day).
+- **The timer lives in Settings.** It's one small object that must sync across devices (so any device opens on Now, and the server can nudge later). Settings already syncs last-writer-wins, so no new entity kind or sync plumbing was needed; a conflict between a settings edit and a timer change on two devices within seconds is the accepted risk for one user.
+- **Stars cleared once; auto-archive needs `dropped`.** Every task was important by default, so a star carried no signal. Unstarred is now normal, so the old "anything in Drop for 14 days" rule would have archived ordinary tasks; only tasks explicitly dropped (Plan's Matrix, evening "Drop") are archived.
+- **Unfiled tasks keep a placeholder list.** Every task needs a `listId`; a triage task keeps the default list as a placeholder with `triage: true`, hidden from list views and counts, shown as "Triage" in the sheet, until filed.
+- **Sign-in no longer navigates.** Navigating to `/` after sign-in raced the new home redirect and left a blank screen; the app now shows whatever address you were on (`/login` still goes home).
+
 ## Proposed (not built)
 
 (Features that seem missing from the brief. Listed here, not built.)

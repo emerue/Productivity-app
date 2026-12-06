@@ -5,7 +5,6 @@ import {
   logicalDate,
   pickList,
   QUADRANT_LABEL,
-  quadrantOf,
   type Clock,
   type CommandResult,
   type DateStr,
@@ -120,12 +119,20 @@ export function createFromQuickAdd(
   const res = run((s, c) => commands.createFromQuickAdd(s, c, r, defaults));
   if (!res) return null;
   fullDayHint(res);
-  const where = `${QUADRANT_LABEL[quadrantOf(res.task, urgencyCtx())]} in ${res.listName}`;
-  showToast(res.addedToMyDay ? `Added to ${where} and My Day` : `Added to ${where}`, undoOf(res));
+  const triageTime = state().settings.triageTime ?? '21:00';
+  showToast(
+    res.task.triage ? `Added to triage, file it at ${triageTime}` : `Added to ${res.listName}`,
+    undoOf(res),
+  );
   return res.task;
 }
 
 export function completeTaskNow(id: string): void {
+  // Completing the timed task stops its timer and logs the time.
+  if (state().settings.timer?.taskId === id) {
+    stopTimer(true);
+    return;
+  }
   const r = run((s, c) => commands.complete(s, c, id));
   if (!r) return;
   if (!r.wasFrog) linger(id);
@@ -148,6 +155,7 @@ export function reopen(id: string): void {
 }
 
 export function removeTask(id: string): void {
+  if (state().settings.timer?.taskId === id) run((s, c) => commands.stopTimer(s, c, false));
   const r = run((s, c) => commands.remove(s, c, id));
   if (r) showToast('Deleted', undoOf(r));
 }
@@ -159,7 +167,12 @@ export function unarchive(id: string): void {
 
 export function updateTask(
   id: string,
-  patch: Partial<Pick<Task, 'title' | 'listId' | 'due' | 'waitingOn' | 'followUp'>>,
+  patch: Partial<
+    Pick<
+      Task,
+      'title' | 'listId' | 'due' | 'waitingOn' | 'followUp' | 'dueTime' | 'estimateMinutes'
+    >
+  >,
 ): void {
   run((s, c) => commands.update(s, c, id, patch));
 }
@@ -277,4 +290,71 @@ export function dropFromPlan(id: string): void {
 /** Writes the planned day and logs history on each task. */
 export function finishPlan(date: DateStr, frog: string | null, myDay: string[]): void {
   run((s, c) => commands.finishPlan(s, c, date, frog, myDay));
+}
+
+// ---------------------------------------------------------------------------
+// Daily screens: star, pull in, triage, mode, timer
+
+export function toggleStar(id: string): void {
+  run((s, c) => commands.toggleStar(s, c, id));
+}
+
+/** Date an undated task today (Today's "Pull in"). */
+export function pullInToday(id: string): void {
+  const r = run((s, c) => commands.pullInToday(s, c, id));
+  if (r)
+    showToast(
+      'Added to today',
+      undoOf(r) ?? { label: 'Undo', run: () => updateTask(id, { due: null }) },
+    );
+}
+
+/** Files a triaged task into a list, with undo. */
+export function fileTask(id: string, listId: string): void {
+  const before = state().tasks[id];
+  const r = run((s, c) => commands.fileTask(s, c, id, listId));
+  if (!r || !before) return;
+  showToast(`Filed in ${state().lists[listId]?.name ?? 'list'}`, {
+    label: 'Undo',
+    run: () =>
+      commit({
+        tasks: [
+          {
+            ...state().tasks[id]!,
+            listId: before.listId,
+            triage: before.triage,
+            updatedAt: new Date().toISOString(),
+          },
+        ],
+      }),
+  });
+}
+
+/** Switch the mode (a list, or null for All lists). */
+export function setMode(listId: string | null, modeBlock?: string): void {
+  run((s, c) => commands.setMode(s, c, listId, modeBlock));
+}
+
+export function markTriageSeen(): void {
+  run((s, c) => commands.markTriageSeen(s, c));
+}
+
+export function startTimer(taskId: string): boolean {
+  return !!run((s, c) => commands.startTimer(s, c, taskId));
+}
+
+export function pauseTimer(): void {
+  run((s, c) => commands.pauseTimer(s, c));
+}
+
+export function resumeTimer(): void {
+  run((s, c) => commands.resumeTimer(s, c));
+}
+
+/** Stops the timer, logs the time; `done` also completes the task (with the chime). */
+export function stopTimer(done: boolean): { taskId: string; minutes: number } | null {
+  const r = run((s, c) => commands.stopTimer(s, c, done));
+  if (!r) return null;
+  if (done && state().settings.sounds) playChime();
+  return { taskId: r.taskId, minutes: r.minutes };
 }

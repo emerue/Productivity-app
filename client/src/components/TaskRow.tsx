@@ -1,6 +1,5 @@
 import {
   hasNotes,
-  isInDay,
   quadrantOf,
   repeatLabel,
   repeatShort,
@@ -9,21 +8,19 @@ import {
 } from '@frog/shared';
 import { memo, useEffect, useRef, useState, type PointerEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { addToMyDay, reopen } from '../data/actions';
+import { pullInToday, reopen, startTimer, toggleStar } from '../data/actions';
 import { useData } from '../data/store';
 import { useUI } from '../data/ui';
 import { requestComplete } from '../lib/complete';
 import { rowDetails } from '../lib/format';
 import { useTaskDetail } from '../lib/hooks';
 import { CheckCircle } from './CheckCircle';
-import { MoreIcon, NoteIcon, PlayIcon, RepeatIcon } from './Icons';
+import { MoreIcon, NoteIcon, PlayIcon, RepeatIcon, StarIcon } from './Icons';
 import { useUrgency } from '../lib/queries';
 
 interface TaskRowProps {
   task: Task;
   today: DateStr;
-  /** Hide the "My Day" swipe action (already in My Day). */
-  inMyDay?: boolean;
   /** Show the task's list name (Agenda, where rows from every list mix). */
   showList?: boolean;
 }
@@ -31,7 +28,7 @@ interface TaskRowProps {
 const REVEAL_WIDTH = 216;
 const COMPLETE_AT = 96;
 
-export const TaskRow = memo(function TaskRow({ task, today, inMyDay, showList }: TaskRowProps) {
+export const TaskRow = memo(function TaskRow({ task, today, showList }: TaskRowProps) {
   const navigate = useNavigate();
   const { openTask } = useTaskDetail();
   const ctx = useUrgency();
@@ -120,9 +117,13 @@ export const TaskRow = memo(function TaskRow({ task, today, inMyDay, showList }:
     setRevealed(false);
     setDx(0);
   };
-  const start = () => navigate(`/focus/${task.id}`);
-  const inDayNow = useData((s) => isInDay(s.days[today], task.id));
-  const inDay = inMyDay ?? inDayNow;
+  // One tap: start the shared timer on this task and show it on Now.
+  const start = () => {
+    startTimer(task.id);
+    navigate('/now');
+  };
+  const running = useData((s) => s.settings.timer?.taskId === task.id);
+  const dueToday = task.due === today;
 
   return (
     <div
@@ -141,13 +142,13 @@ export const TaskRow = memo(function TaskRow({ task, today, inMyDay, showList }:
         <button
           className="row__action"
           tabIndex={revealed ? 0 : -1}
-          disabled={inDay || done}
+          disabled={dueToday || done}
           onClick={() => {
             closeReveal();
-            addToMyDay(task.id);
+            pullInToday(task.id);
           }}
         >
-          My Day
+          Today
         </button>
         <button
           className="row__action"
@@ -210,10 +211,19 @@ export const TaskRow = memo(function TaskRow({ task, today, inMyDay, showList }:
             </span>
           )}
         </button>
+        <button
+          className="icon-btn row__star"
+          aria-label={task.important ? `Unstar ${task.title}` : `Star ${task.title}`}
+          aria-pressed={task.important}
+          onClick={() => toggleStar(task.id)}
+        >
+          <StarIcon filled={task.important} />
+        </button>
         {!done && (
           <button
             className="icon-btn row__start"
-            aria-label={`Start ${task.title}`}
+            data-running={running || undefined}
+            aria-label={running ? `${task.title} is running` : `Start ${task.title}`}
             onClick={start}
           >
             <PlayIcon />

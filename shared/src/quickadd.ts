@@ -2,7 +2,8 @@ import { addDays, diffDays, makeDateStr, weekdayOf, type DateStr } from './dates
 import { presetRule, type RepeatRule } from './repeat.js';
 import type { List } from './schema.js';
 
-export type QuickAddToken = { raw: string; start: number; end: number } & (
+/** `bare`: recognised from a plain word (e.g. "fri"); tapping its chip keeps it as text. */
+export type QuickAddToken = { raw: string; start: number; end: number; bare?: boolean } & (
   | { kind: 'urgent' }
   | { kind: 'notImportant' }
   | { kind: 'important' }
@@ -12,6 +13,8 @@ export type QuickAddToken = { raw: string; start: number; end: number } & (
   | { kind: 'myDay' }
   | { kind: 'waiting'; name: string }
   | { kind: 'repeat'; rule: RepeatRule }
+  | { kind: 'time'; time: string }
+  | { kind: 'estimate'; minutes: number }
 );
 
 export interface QuickAddResult {
@@ -26,12 +29,73 @@ export interface QuickAddResult {
   waitingOn: string | null;
   /** From `*daily`, `*weekly`, `*2w`…; anchored to the due date (or today) when created. */
   repeat: RepeatRule | null;
+  /** "HH:mm" from `3pm` / `15:30`; a time without a date means today. */
+  dueTime: string | null;
+  estimateMinutes: number | null;
   tokens: QuickAddToken[];
 }
 
 export interface QuickAddContext {
   lists: Iterable<List>;
   today: DateStr;
+  /** Plain words (lower case) the user asked to keep as text by tapping their chip. */
+  literal?: ReadonlySet<string>;
+}
+
+const WEEKDAY_SHORT: Record<string, number> = {
+  sun: 0,
+  mon: 1,
+  tue: 2,
+  tues: 2,
+  wed: 3,
+  thu: 4,
+  thur: 4,
+  thurs: 4,
+  fri: 5,
+  sat: 6,
+};
+
+/**
+ * A plain word that reads as a date: today, tomorrow, a weekday (full or short),
+ * `12oct`, `12/10`, `2026-10-12`. "tom" is left alone (it's also a name).
+ */
+export function parseBareDate(word: string, today: DateStr): DateStr | null {
+  const w = word.toLowerCase().replace(/[.,!?]+$/, '');
+  if (w === 'today' || w === 'tonight') return today;
+  if (w === 'tomorrow' || w === 'tmrw') return addDays(today, 1);
+  const short = WEEKDAY_SHORT[w];
+  const full = WEEKDAYS.indexOf(w);
+  const wd = short ?? (full >= 0 ? full : -1);
+  if (wd >= 0) return addDays(today, (wd - weekdayOf(today) + 7) % 7 || 7);
+  if (/^\d/.test(w)) return parseDueToken(w, today);
+  return null;
+}
+
+/** `3pm`, `3:30pm`, `12am`, `15:30`, `9:05` → "HH:mm"; anything else null. */
+export function parseTime(word: string): string | null {
+  const w = word.toLowerCase().replace(/[.,]+$/, '');
+  let m = /^(\d{1,2})(?::(\d{2}))?(am|pm)$/.exec(w);
+  if (m) {
+    const h = Number(m[1]);
+    const min = Number(m[2] ?? 0);
+    if (h < 1 || h > 12 || min > 59) return null;
+    const h24 = (h % 12) + (m[3] === 'pm' ? 12 : 0);
+    return `${String(h24).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+  }
+  m = /^(\d{1,2}):(\d{2})$/.exec(w);
+  if (m && Number(m[1]) <= 23 && Number(m[2]) <= 59) {
+    return `${m[1]!.padStart(2, '0')}:${m[2]}`;
+  }
+  return null;
+}
+
+/** `~30m`, `~45min`, `~1h`, `~1.5h`, `~90` (minutes) → minutes. */
+export function parseEstimate(word: string): number | null {
+  const m = /^~(\d+(?:\.\d+)?)(m|min|mins|h|hr|hrs)?$/.exec(word.toLowerCase());
+  if (!m) return null;
+  const n = Number(m[1]);
+  const minutes = Math.round(m[2]?.startsWith('h') ? n * 60 : n);
+  return minutes >= 1 && minutes <= 1440 ? minutes : null;
 }
 
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
@@ -130,7 +194,8 @@ export function parseQuickAdd(input: string, ctx: QuickAddContext): QuickAddResu
   const lists = [...ctx.lists];
   const result: QuickAddResult = {
     title: '',
-    important: true,
+    // New tasks start unstarred; `*` or `!i` stars them.
+    important: false,
     urgentFlag: false,
     due: null,
     listId: null,
@@ -138,6 +203,8 @@ export function parseQuickAdd(input: string, ctx: QuickAddContext): QuickAddResu
     addToMyDay: false,
     waitingOn: null,
     repeat: null,
+    dueTime: null,
+    estimateMinutes: null,
     tokens: [],
   };
   const titleWords: string[] = [];
@@ -150,9 +217,9 @@ export function parseQuickAdd(input: string, ctx: QuickAddContext): QuickAddResu
 
     if (lower === '!u') token = { ...pos, kind: 'urgent' };
     else if (lower === '!n') token = { ...pos, kind: 'notImportant' };
-    else if (lower === '!i') token = { ...pos, kind: 'important' };
+    else if (lower === '!i' || raw === '*') token = { ...pos, kind: 'important' };
     else if (raw === '+') token = { ...pos, kind: 'myDay' };
-    else if (raw.length > 1 && raw.startsWith('@')) {
+    else if (raw.length > 1 && (raw.startsWith('@') || raw.startsWith('#'))) {
       const name = raw.slice(1);
       const list = matchList(name, lists);
       token = list
@@ -166,6 +233,14 @@ export function parseQuickAdd(input: string, ctx: QuickAddContext): QuickAddResu
       if (rule) token = { ...pos, kind: 'repeat', rule };
     } else if (raw.length > 1 && raw.startsWith('>')) {
       token = { ...pos, kind: 'waiting', name: raw.slice(1) };
+    } else if (raw.startsWith('~')) {
+      const minutes = parseEstimate(raw);
+      if (minutes) token = { ...pos, kind: 'estimate', minutes };
+    } else if (!ctx.literal?.has(lower)) {
+      const time = parseTime(raw);
+      const date = time ? null : parseBareDate(raw, ctx.today);
+      if (time) token = { ...pos, kind: 'time', time, bare: true };
+      else if (date) token = { ...pos, kind: 'due', date, bare: true };
     }
 
     if (!token) {
@@ -198,6 +273,12 @@ export function parseQuickAdd(input: string, ctx: QuickAddContext): QuickAddResu
       case 'repeat':
         result.repeat = t.rule;
         break;
+      case 'time':
+        result.dueTime = t.time;
+        break;
+      case 'estimate':
+        result.estimateMinutes = t.minutes;
+        break;
       default:
         break;
     }
@@ -207,9 +288,12 @@ export function parseQuickAdd(input: string, ctx: QuickAddContext): QuickAddResu
     result.important = false;
     result.urgentFlag = true;
   }
+  if (has('important')) result.important = true;
   if (has('notImportant')) result.important = false;
   if (has('urgent')) result.urgentFlag = true;
 
+  // A time without a date is for today.
+  if (result.dueTime && !result.due) result.due = ctx.today;
   result.title = titleWords.join(' ');
   return result;
 }

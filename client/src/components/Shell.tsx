@@ -1,27 +1,41 @@
 import { groupLists, isOpen, plannedCount } from '@frog/shared';
-import { useEffect, useMemo } from 'react';
-import { NavLink, Outlet, useMatch, useNavigate } from 'react-router-dom';
-import { makeFrog, removeTask } from '../data/actions';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, NavLink, Outlet, useLocation, useMatch, useNavigate } from 'react-router-dom';
+import { removeTask, startTimer, toggleStar } from '../data/actions';
 import { useData } from '../data/store';
-import { showToast, useUI } from '../data/ui';
+import { useUI } from '../data/ui';
+import { useModeSchedule } from '../lib/daily';
 import { requestComplete } from '../lib/complete';
 import { useIsDesktop, useTaskDetail } from '../lib/hooks';
 import { useToday } from '../lib/time';
 import { isTypingTarget, moveSelection } from '../lib/keyboard';
 import { useOtherListsOpen } from '../lib/listGroups';
-import { CalendarIcon, ChevronRight, GridIcon, ListIcon, SunIcon } from './Icons';
+import {
+  CalendarIcon,
+  ChevronRight,
+  GridIcon,
+  ListIcon,
+  MenuIcon,
+  PlayIcon,
+  SunIcon,
+} from './Icons';
+import { Modal } from './Modal';
 import { MoveSheet } from './MoveSheet';
 import { TaskActions } from './TaskActions';
-import { QuickAddMobile } from './QuickAdd';
+import { CaptureBar } from './QuickAdd';
 import { SyncNote } from './SyncNote';
 import { TaskDetail } from './TaskDetail';
 import { ConfirmDialog, Toasts } from './Toasts';
 
+/** Daily navigation: two screens. Plan, Lists and Settings sit in "More" (sidebar on desktop). */
 const NAV = [
-  { to: '/', label: 'My Day', icon: SunIcon, end: true },
-  { to: '/agenda', label: 'Agenda', icon: CalendarIcon, end: false },
-  { to: '/matrix', label: 'Matrix', icon: GridIcon, end: false },
-  { to: '/lists', label: 'Lists', icon: ListIcon, end: false },
+  { to: '/now', label: 'Now', icon: PlayIcon },
+  { to: '/today', label: 'Today', icon: SunIcon },
+];
+const MORE = [
+  { to: '/plan', label: 'Plan', icon: CalendarIcon },
+  { to: '/lists', label: 'Lists', icon: ListIcon },
+  { to: '/settings', label: 'Settings', icon: GridIcon },
 ];
 
 /** Open tasks in today's My Day (Frog included) and per list. */
@@ -31,10 +45,14 @@ function useOpenCounts() {
   const day = useData((s) => s.days[today]);
   return useMemo(() => {
     const byList: Record<string, number> = {};
-    for (const t of Object.values(tasks))
-      if (isOpen(t)) byList[t.listId] = (byList[t.listId] ?? 0) + 1;
-    return { byList, myDay: day ? plannedCount(day, tasks) : 0 };
-  }, [tasks, day]);
+    let todayOpen = 0;
+    for (const t of Object.values(tasks)) {
+      if (!isOpen(t)) continue;
+      if (!t.triage) byList[t.listId] = (byList[t.listId] ?? 0) + 1;
+      if (t.due && t.due <= today) todayOpen++;
+    }
+    return { byList, today: todayOpen, myDay: day ? plannedCount(day, tasks) : 0 };
+  }, [tasks, day, today]);
 }
 
 function Count({ n }: { n: number | undefined }) {
@@ -64,14 +82,25 @@ function Sidebar() {
   return (
     <nav className="sidebar" aria-label="Main">
       <ul className="sidebar__nav">
-        {NAV.map(({ to, label, end }) => (
+        {NAV.map(({ to, label }) => (
           <li key={to}>
-            <NavLink to={to} end={end} className="sidebar__link">
+            <NavLink to={to} className="sidebar__link">
               {label}
-              {to === '/' && <Count n={counts.myDay} />}
+              {to === '/today' && <Count n={counts.today} />}
+              {to === '/now' && <RunningDot />}
             </NavLink>
           </li>
         ))}
+        <li>
+          <NavLink to="/plan" className="sidebar__link">
+            Plan
+          </NavLink>
+        </li>
+        <li>
+          <NavLink to="/lists" end className="sidebar__link">
+            Lists
+          </NavLink>
+        </li>
       </ul>
       <ul className="sidebar__lists" aria-label={grouped ? 'Focus lists' : 'Lists'}>
         {(grouped ? focus : [...focus, ...other]).map((l) => (
@@ -105,16 +134,52 @@ function Sidebar() {
   );
 }
 
+/** A dot on "Now" while a timer runs (on any device). */
+function RunningDot() {
+  const running = useData((s) => !!s.settings.timer && !s.settings.timer.pausedAt);
+  return running ? <span className="running-dot" aria-label="Timer running" /> : null;
+}
+
 function TabBar() {
+  const [moreOpen, setMoreOpen] = useState(false);
+  const { pathname } = useLocation();
+  const inMore = MORE.some(({ to }) => pathname.startsWith(to));
   return (
-    <nav className="tabbar" aria-label="Main">
-      {NAV.map(({ to, label, icon: Icon, end }) => (
-        <NavLink key={to} to={to} end={end} className="tabbar__tab">
-          <Icon />
-          <span>{label}</span>
-        </NavLink>
-      ))}
-    </nav>
+    <>
+      <nav className="tabbar" aria-label="Main">
+        {NAV.map(({ to, label, icon: Icon }) => (
+          <NavLink key={to} to={to} className="tabbar__tab">
+            <Icon />
+            <span>
+              {label}
+              {to === '/now' && <RunningDot />}
+            </span>
+          </NavLink>
+        ))}
+        <button
+          className={inMore ? 'tabbar__tab active' : 'tabbar__tab'}
+          aria-haspopup="dialog"
+          aria-expanded={moreOpen}
+          onClick={() => setMoreOpen(true)}
+        >
+          <MenuIcon />
+          <span>More</span>
+        </button>
+      </nav>
+      {moreOpen && (
+        <Modal label="More" onClose={() => setMoreOpen(false)}>
+          <ul className="choice-list">
+            {MORE.map(({ to, label }) => (
+              <li key={to}>
+                <Link className="choice" to={to} onClick={() => setMoreOpen(false)}>
+                  <span className="choice__label">{label}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -158,19 +223,15 @@ function useShortcuts() {
           break;
         case 's':
         case 'S':
-          if (selected) navigate(`/focus/${selected}`);
+          if (selected) {
+            startTimer(selected);
+            navigate('/now');
+          }
           break;
         case 'f':
         case 'F':
-          if (selected) {
-            const task = useData.getState().tasks[selected];
-            if (task?.important) {
-              makeFrog(selected);
-              showToast("Made today's Frog");
-            } else {
-              showToast('The Frog must be an important task.');
-            }
-          }
+          // F: star / unstar the selected task.
+          if (selected) toggleStar(selected);
           break;
         case 'e':
         case 'E':
@@ -207,6 +268,7 @@ export function Shell() {
   const { taskId } = useTaskDetail();
   const detailOpen = useData((s) => !!taskId && !!s.tasks[taskId] && !s.tasks[taskId]?.deleted);
   useShortcuts();
+  useModeSchedule();
 
   return (
     <div className={detailOpen && isDesktop ? 'app app--detail' : 'app'}>
@@ -214,9 +276,9 @@ export function Shell() {
       <main className="main">
         <SyncNote />
         <Outlet />
+        <CaptureBar />
       </main>
       <TaskDetail />
-      {!isDesktop && <QuickAddMobile />}
       <TabBar />
       <MoveSheet />
       <TaskActions />

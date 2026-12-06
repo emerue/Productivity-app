@@ -1,7 +1,7 @@
 /** Product name. Rename the app here. */
 export const APP_NAME = 'Frog';
 
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;
 
 /** Max history events kept per task (oldest dropped). */
 export const HISTORY_CAP = 100;
@@ -28,6 +28,7 @@ export const DEFAULT_SETTINGS = {
   wakeLock: true,
   sounds: true,
   theme: 'system',
+  triageTime: '21:00',
 } as const;
 
 /** Soft target for My Day: Frog plus this many tasks. */

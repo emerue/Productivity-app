@@ -11,7 +11,6 @@ import {
 import { useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ChevronLeft, ChevronRight, RepeatIcon } from '../components/Icons';
-import { QuickAddInline } from '../components/QuickAdd';
 import { TaskRow } from '../components/TaskRow';
 import { useData } from '../data/store';
 import { buildAgenda, weekStart } from '../lib/agenda';
@@ -148,8 +147,6 @@ export function AgendaScreen() {
             )}
           </div>
         </div>
-
-        <QuickAddInline />
       </div>
 
       <p className="agenda__summary">

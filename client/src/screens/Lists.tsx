@@ -19,7 +19,6 @@ import { groupLists, isOpen, type List } from '@frog/shared';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ChevronRight, GripIcon, SearchIcon } from '../components/Icons';
-import { QuickAddInline } from '../components/QuickAdd';
 import { TaskRow } from '../components/TaskRow';
 import { createList, reorderFocusLists } from '../data/actions';
 import { useData } from '../data/store';
@@ -177,7 +176,6 @@ export function ListsScreen() {
         <header className="screen-head">
           <h1>Lists</h1>
         </header>
-        <QuickAddInline />
         <div className="search">
           <SearchIcon className="search__icon" />
           <label className="visually-hidden" htmlFor="search">

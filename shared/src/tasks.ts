@@ -165,7 +165,17 @@ export function patchTask(
   patch: Partial<
     Pick<
       Task,
-      'title' | 'listId' | 'important' | 'urgentFlag' | 'due' | 'waitingOn' | 'followUp' | 'repeat'
+      | 'title'
+      | 'listId'
+      | 'important'
+      | 'urgentFlag'
+      | 'due'
+      | 'waitingOn'
+      | 'followUp'
+      | 'repeat'
+      | 'dueTime'
+      | 'estimateMinutes'
+      | 'triage'
     >
   >,
   now: string,
@@ -228,7 +238,8 @@ export function moveToQuadrant(
   ctx: UrgencyContext,
 ): Task {
   const from = quadrantOf(task, ctx);
-  const moved = patchTask(task, flagsForQuadrant(target), now);
+  // Moving to Drop is the explicit drop; moving anywhere else undoes it.
+  const moved = { ...patchTask(task, flagsForQuadrant(target), now), dropped: target === 'drop' };
   const to = quadrantOf(moved, ctx);
   return from === to ? moved : logEvent(moved, 'movedQuadrant', now, { from, to });
 }
@@ -236,7 +247,10 @@ export function moveToQuadrant(
 /** Evening planning "Drop": not important, not urgent, due cleared. */
 export function dropTask(task: Task, now: string, ctx: UrgencyContext): Task {
   const from = quadrantOf(task, ctx);
-  const dropped = patchTask(task, { important: false, urgentFlag: false, due: null }, now);
+  const dropped = {
+    ...patchTask(task, { important: false, urgentFlag: false, due: null }, now),
+    dropped: true,
+  };
   return from === 'drop' ? dropped : logEvent(dropped, 'movedQuadrant', now, { from, to: 'drop' });
 }
 
@@ -259,9 +273,12 @@ export interface AutoArchiveContext extends UrgencyContext {
   dropArchiveDays: number;
 }
 
-/** Drop tasks untouched for `dropArchiveDays` get archived. */
+/**
+ * Tasks you explicitly dropped, untouched for `dropArchiveDays`, get archived.
+ * Ordinary unstarred tasks never are (they share the Drop quadrant).
+ */
 export function shouldAutoArchive(task: Task, ctx: AutoArchiveContext): boolean {
-  if (!isOpen(task) || quadrantOf(task, ctx) !== 'drop') return false;
+  if (!isOpen(task) || !task.dropped || quadrantOf(task, ctx) !== 'drop') return false;
   const touched = lastTouched(task).slice(0, 10);
   return diffDays(ctx.today, touched) >= ctx.dropArchiveDays;
 }
