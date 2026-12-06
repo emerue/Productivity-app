@@ -14,6 +14,8 @@ export interface Config {
   /** Built client (`client/dist`); served when it exists. */
   clientDist: string;
   version: string;
+  /** Google Sheet sync (Apps Script web app). Null = off. */
+  sheet: { url: string; secret: string } | null;
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -48,6 +50,19 @@ export async function loadConfig(env: NodeJS.ProcessEnv = process.env): Promise<
     if (!sessionSecret) sessionSecret = 'dev-only-session-secret-change-me-please';
   }
 
+  // Both or neither: a half-configured sheet would fail silently on every send.
+  const sheetUrl = env.SHEET_URL?.trim() ?? '';
+  const sheetSecret = env.SHEET_SECRET?.trim() ?? '';
+  if (Boolean(sheetUrl) !== Boolean(sheetSecret)) {
+    throw new Error('Set both SHEET_URL and SHEET_SECRET, or neither (see deploy/google-sheet).');
+  }
+  if (sheetUrl && production && !sheetUrl.startsWith('https://')) {
+    throw new Error('SHEET_URL must be an https:// Apps Script web app URL.');
+  }
+  if (sheetSecret && sheetSecret.length < 24) {
+    throw new Error('SHEET_SECRET must be at least 24 characters (openssl rand -hex 32).');
+  }
+
   return {
     production,
     host: env.HOST ?? '127.0.0.1',
@@ -60,5 +75,6 @@ export async function loadConfig(env: NodeJS.ProcessEnv = process.env): Promise<
     cookieSecure: env.COOKIE_SECURE ? env.COOKIE_SECURE === 'true' : production,
     clientDist: path.resolve(env.CLIENT_DIST ?? path.join(here, '..', '..', 'client', 'dist')),
     version: readVersion(),
+    sheet: sheetUrl ? { url: sheetUrl, secret: sheetSecret } : null,
   };
 }

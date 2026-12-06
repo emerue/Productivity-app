@@ -8,6 +8,7 @@ import { ZodError } from 'zod';
 import { createAuth } from './auth.js';
 import type { Config } from './config.js';
 import { runMigrations } from './migrations/index.js';
+import type { SheetSync } from './sheet/sync.js';
 import { backupStore } from './store/backups.js';
 import {
   consoleLogger,
@@ -21,11 +22,13 @@ export interface AppDeps {
   config: Config;
   manager: StoreManager;
   logger?: Logger;
+  /** Google Sheet sync; absent when SHEET_URL/SHEET_SECRET aren't set. */
+  sheet?: SheetSync | null;
 }
 
 const noCache = (res: Response) => res.setHeader('Cache-Control', 'no-cache');
 
-export function createApp({ config, manager, logger = consoleLogger }: AppDeps) {
+export function createApp({ config, manager, logger = consoleLogger, sheet = null }: AppDeps) {
   const app = express();
   const auth = createAuth(config);
 
@@ -83,6 +86,20 @@ export function createApp({ config, manager, logger = consoleLogger }: AppDeps) 
   api.post('/sync', (req, res) => {
     const body = SyncRequestSchema.parse(req.body);
     res.json(manager.sync(body));
+  });
+
+  // Google Sheet sync: status for Settings, and "Sync all to Sheet".
+  api.get('/sheet', (_req, res) => {
+    res.json(sheet ? sheet.status() : { enabled: false });
+  });
+
+  api.post('/sheet/resync', (_req, res) => {
+    if (!sheet) {
+      res.status(409).json({ error: 'Google Sheet sync is not set up on the server.' });
+      return;
+    }
+    const queued = sheet.enqueueAll();
+    res.json({ queued, ...sheet.status() });
   });
 
   api.get('/export', (_req, res) => {

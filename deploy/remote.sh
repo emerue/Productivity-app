@@ -235,11 +235,44 @@ https() {
   curl -fsS "https://$domain/api/health" && echo || echo "(Not reachable yet; DNS may still be propagating.)"
 }
 
+set_sheet() {
+  local url=${1:-} secret=${2:-}
+  [[ $url =~ ^https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec$ ]] ||
+    die "Not an Apps Script web app URL."
+  [[ $secret =~ ^[A-Za-z0-9_-]{24,}$ ]] ||
+    die "The secret must be at least 24 letters, digits, - or _ (openssl rand -hex 32)."
+  ensure_base
+  local tmp
+  tmp=$(mktemp)
+  grep -Ev '^SHEET_(URL|SECRET)=' "$ENV_FILE" >"$tmp" || true
+  printf 'SHEET_URL=%s\nSHEET_SECRET=%s\n' "$url" "$secret" >>"$tmp"
+  install -m 600 -o root -g root "$tmp" "$ENV_FILE"
+  rm -f "$tmp"
+  say "Google Sheet sync configured"
+  if [ -e "$APP" ]; then
+    restart_and_check && say "frog is running"
+    journalctl -u frog -n 30 --no-pager -o cat | grep -m1 'Google Sheet sync on' ||
+      echo "(Sheet sync did not report in; check: journalctl -u frog -n 50)"
+  fi
+}
+
+sheet_off() {
+  local tmp
+  tmp=$(mktemp)
+  grep -Ev '^SHEET_(URL|SECRET)=' "$ENV_FILE" >"$tmp" || true
+  install -m 600 -o root -g root "$tmp" "$ENV_FILE"
+  rm -f "$tmp"
+  say "Google Sheet sync turned off"
+  [ -e "$APP" ] && restart_and_check && say "frog is running"
+}
+
 case "${1:-}" in
   release) release "${2:-}" ;;
   password) set_password "${2:-}" ;;
   rollback) rollback ;;
   status) status ;;
   https) https "${2:-}" "${3:-}" ;;
+  sheet) set_sheet "${2:-}" "${3:-}" ;;
+  sheet-off) sheet_off ;;
   *) die "Unknown action '${1:-}'. Use release, password, rollback, status or https." ;;
 esac

@@ -166,16 +166,18 @@ Commutative and idempotent, so all devices converge regardless of order:
 
 ### API (`server/src/app.ts`, all JSON, `Cache-Control: no-store`)
 
-| Method | Path           | Auth                                        | Purpose                                                             |
-| ------ | -------------- | ------------------------------------------- | ------------------------------------------------------------------- |
-| GET    | `/api/health`  | no                                          | `{ ok, rev, version }` for deploy checks                            |
-| POST   | `/api/login`   | no (rate-limited: 5 failures / 15 min / IP) | password → signed session cookie                                    |
-| POST   | `/api/logout`  | no                                          | clear cookie                                                        |
-| GET    | `/api/session` | yes                                         | check session                                                       |
-| GET    | `/api/store`   | yes                                         | full store (first load, epoch change)                               |
-| POST   | `/api/sync`    | yes                                         | push changes, get changes since rev                                 |
-| GET    | `/api/export`  | yes                                         | download the store as JSON                                          |
-| POST   | `/api/import`  | yes                                         | replace the store (validated, migrated, backed up first, new epoch) |
+| Method | Path                | Auth                                        | Purpose                                                                          |
+| ------ | ------------------- | ------------------------------------------- | -------------------------------------------------------------------------------- |
+| GET    | `/api/health`       | no                                          | `{ ok, rev, version }` for deploy checks                                         |
+| POST   | `/api/login`        | no (rate-limited: 5 failures / 15 min / IP) | password → signed session cookie                                                 |
+| POST   | `/api/logout`       | no                                          | clear cookie                                                                     |
+| GET    | `/api/session`      | yes                                         | check session                                                                    |
+| GET    | `/api/store`        | yes                                         | full store (first load, epoch change)                                            |
+| POST   | `/api/sync`         | yes                                         | push changes, get changes since rev                                              |
+| GET    | `/api/export`       | yes                                         | download the store as JSON                                                       |
+| POST   | `/api/import`       | yes                                         | replace the store (validated, migrated, backed up first, new epoch)              |
+| GET    | `/api/sheet`        | yes                                         | Google Sheet sync status (`enabled`, `pending`, `lastSuccessAt`, `lastError`, …) |
+| POST   | `/api/sheet/resync` | yes                                         | queue every task for the sheet (409 when sync is off)                            |
 
 Everything else serves the built client: hashed `assets/` immutable for a year; `index.html`, `sw.js` and the manifest never cached.
 
@@ -191,6 +193,17 @@ Everything else serves the built client: hashed `assets/` immutable for a year; 
 | Every hour        | Backup → `backups/hourly/` (keep 48)                                                                                                        |
 | 03:00             | Backup → `backups/daily/` (keep 30)                                                                                                         |
 | 03:10 and at boot | Purge tombstones older than 30 days; archive tasks left in Drop for 14 days; move completed tasks older than 90 days to `archive/YYYY.json` |
+
+### Google Sheet sync (`server/src/sheet/`)
+
+One-way export of tasks to a Google Sheet through an Apps Script web app ([deploy/google-sheet](../deploy/google-sheet/README.md)). Off unless `SHEET_URL` and `SHEET_SECRET` are both in `/srv/frog/.env` (config refuses only one of them).
+
+- **Hook:** `StoreManager.onChange(listener)` is called from `stamp()` for every entity a sync, job or import changes (`all` after an import). `SheetSync` queues task ids: a task change queues it; a list change queues the list's tasks (tags = list name); a change to today's Day queues open tasks (in_my_day); a new logical day (checked every 10 min) queues yesterday's My Day and open tasks.
+- **Queue:** id → edit counter in memory, saved atomically to `data/sheet-queue.json` on every change, reloaded at boot, so nothing is lost on restart. An id edited while its send is in flight stays queued.
+- **Send:** 5 s after the last change, up to 200 rows per POST, `{ secret, kind: "tasks", rows }` as JSON; the secret is in the body because Apps Script can't read request headers. Google answers POST with a 302 to a GET URL, which `fetch` follows. Success = JSON `{ ok: true }`; an HTML answer means the web app isn't public. On failure: retry after 30 s, doubling to a 30 min cap. Never on the sync request path.
+- **Rows** (`rows.ts`): `taskRow(task, store, now)`; quadrant and in_my_day are computed at send time. A tombstone made by the 90-day archive job (deleted ≥ 90 days after completion) is sent as `done`, `deleted: false`. Purged tasks are skipped.
+- **Apps Script** (`deploy/google-sheet/Code.gs`): checks the secret against Script Property `FROG_SECRET` (constant-time), takes a script lock, upserts by `task_id` in one `setValues`, never removes rows, writes dates as date cells and escapes text starting with `= + - @`. `setupDashboard()` writes the formula-only Dashboard.
+- **Turn on/off:** `deploy/deploy.sh sheet <url>` / `sheet-off` edit `.env` and restart.
 
 ### Auth and security
 
@@ -222,6 +235,7 @@ Server layout:
 /srv/frog/app -> releases/<utc-stamp>-<commit>   (last 5 kept)
 /srv/frog/data/store.json      the data (frog user, 700 dir)
 /srv/frog/data/backups/        hourly/, daily/, pre-import, pre-migration copies
+/srv/frog/data/sheet-queue.json  tasks waiting to go to the Google Sheet (only when sheet sync is on)
 /srv/frog/data/archive/        YYYY.json (completed > 90 days)
 ```
 
@@ -232,12 +246,12 @@ Server layout:
 
 ## 10. Testing
 
-| Suite                                                                                                                                              | Where                                               | Runs       |
-| -------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ---------- |
-| Shared logic (dates, quadrant, merge, quick add, suggestions, repeats)                                                                             | `shared/test`                                       | `npm test` |
-| Server (API and auth, store manager and persistence, jobs)                                                                                         | `server/test`                                       | `npm test` |
-| Client logic (dates/format, timer, agenda, sort)                                                                                                   | `client/test`                                       | `npm test` |
-| Browser flows (desktop 1280 px and phone 390 px): capture, actions, Agenda, lists, planning, Focus, settings, sign-out, sorting/scrolling, repeats | Playwright scripts, currently kept outside the repo | manual     |
+| Suite                                                                                                                                                  | Where                                               | Runs       |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------- | ---------- |
+| Shared logic (dates, quadrant, merge, quick add, suggestions, repeats)                                                                                 | `shared/test`                                       | `npm test` |
+| Server (API and auth, store manager and persistence, jobs, sheet sync incl. the Apps Script run with stand-in Google services and a real-HTTP 302 hop) | `server/test`                                       | `npm test` |
+| Client logic (dates/format, timer, agenda, sort)                                                                                                       | `client/test`                                       | `npm test` |
+| Browser flows (desktop 1280 px and phone 390 px): capture, actions, Agenda, lists, planning, Focus, settings, sign-out, sorting/scrolling, repeats     | Playwright scripts, currently kept outside the repo | manual     |
 
 `deploy.sh` refuses to ship unless build, typecheck and `npm test` pass. **To do:** move the browser flows into the repo (`e2e/`) with an `npm run e2e` script so they grow with the app (PRD backlog #8).
 
@@ -274,6 +288,7 @@ Token kind and parsing in `shared/src/quickadd.ts`, chip label in `QuickAdd.tsx`
 
 | Date       | Change                                                                                                                                                                                                                                          |
 | ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-06 | `server/src/sheet/` (SheetSync, rows), `StoreManager.onChange`, `/api/sheet` routes, `Config.sheet`, `deploy/google-sheet/Code.gs`, `deploy.sh sheet`/`sheet-off`, `data/sheet-queue.json`.                                                     |
 | 2026-10-22 | Frog served at `frog.abzurd.com.ng`; old sslip host kept by a `frog-sslip` Nginx site during the move.                                                                                                                                          |
 | 2026-10-12 | Task commands (`shared/commands.ts`), Day module (`shared/day.ts`), `shared/lists.ts`; client sync split into `syncEngine.ts` (adapters) + `sync.ts`; `lib/queries.ts`. Repeat rule enforced in `patchTask`. Drop auto-archive job clears Days. |
 | 2026-10-03 | Repeat model (`Task.repeat`, `shared/repeat.ts`, `completeRepeating`, Agenda `upcoming`). This document created.                                                                                                                                |

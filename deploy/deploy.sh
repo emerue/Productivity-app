@@ -9,6 +9,8 @@
 #   deploy/deploy.sh tunnel            open the app at http://localhost:3080 via SSH
 #   deploy/deploy.sh https DOMAIN [EMAIL]  certificate + Nginx site for DOMAIN
 #   deploy/deploy.sh backup            copy daily backups to ./backups/ on this machine
+#   deploy/deploy.sh sheet [URL]       turn on Google Sheet sync (Apps Script URL + secret)
+#   deploy/deploy.sh sheet-off         turn Google Sheet sync off
 #
 # Needs: bash (Git Bash on Windows), node, npm, tar, ssh, scp.
 # Target server: FROG_HOST in deploy/deploy.env (not committed), e.g.
@@ -81,6 +83,28 @@ case "${1:-release}" in
     hash=${hash%\'}
     remote password "'$hash'"
     ;;
+
+  sheet)
+    url=${2:-}
+    [ -n "$url" ] || read -r -p "Apps Script web app URL (ends in /exec): " url
+    if ! [[ $url =~ ^https://script\.google\.com/macros/s/[A-Za-z0-9_-]+/exec$ ]]; then
+      echo "That isn't an Apps Script web app URL (https://script.google.com/macros/s/…/exec)." >&2
+      exit 1
+    fi
+    read -r -s -p "FROG_SECRET from Script Properties (Enter to generate a new one): " secret
+    echo
+    if [ -z "$secret" ]; then
+      secret=$(openssl rand -hex 32)
+      printf '\nNew secret. In the Apps Script editor: Project Settings → Script Properties →\n'
+      printf 'add property FROG_SECRET with this value:\n\n  %s\n\n' "$secret"
+      read -r -p "Press Enter once it is saved there... " _
+    fi
+    # Only the server's root-only .env keeps it; nothing is written on this machine.
+    remote sheet "'$url'" "'$secret'"
+    unset secret
+    ;;
+
+  sheet-off) remote sheet-off ;;
 
   rollback) remote rollback ;;
   status) remote status ;;

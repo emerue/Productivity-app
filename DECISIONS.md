@@ -94,6 +94,10 @@ Small calls made while building. The brief's settled decisions are not repeated 
 
 - **Own domain instead of sslip.io.** Frog moved to `frog.abzurd.com.ng`: an address on a domain the client controls, instead of a hostname that depends on the third-party sslip.io resolver. The old address keeps serving Frog for a while because an installed PWA is tied to its origin: its local data and service worker live there, so each device should sync, then reinstall from the new address before the old one becomes a redirect.
 
+- **Google Sheet sync runs on the server.** Frog has a server, so the Apps Script URL and secret stay in `/srv/frog/.env` and never reach the browser; no CORS workaround is needed. It hooks `StoreManager.stamp()` (via `onChange`), so every path that changes a task (any device's sync, the nightly jobs, an import) is covered without touching sync logic. A persisted queue plus backoff means a Google outage only delays the sheet.
+- **The secret travels in the POST body**, not a header: Apps Script `doPost` can't read request headers. It is compared in constant time against Script Property `FROG_SECRET`, never in the code.
+- **Sheet columns are Frog's facts, not new concepts.** `tags` is the list name (Frog has one list per task, no tags); `quadrant` and `in_my_day` are computed when sent. Old completions moved to the yearly archive stay `done`, not `deleted`, so the sheet keeps the history. Titles that start with `= + - @` are stored as text so a task can't become a formula.
+
 ## Proposed (not built)
 
 (Features that seem missing from the brief. Listed here, not built.)

@@ -1,5 +1,6 @@
 import { createApp } from './app.js';
 import { loadConfig } from './config.js';
+import { SheetSync } from './sheet/sync.js';
 import { backupFile } from './store/backups.js';
 import { autoArchiveDrop, startJobs } from './store/jobs.js';
 import { consoleLogger as logger, StoreManager } from './store/manager.js';
@@ -13,11 +14,17 @@ async function main() {
       backupFile(file, config.dataDir, 'pre-migration').then(() => undefined),
   });
 
+  // Before any boot-time job, so the sheet hears about what they change.
+  const sheet = config.sheet
+    ? await SheetSync.start({ ...config.sheet, dataDir: config.dataDir, manager, logger })
+    : null;
+  if (sheet) logger.info('Google Sheet sync on');
+
   const archived = autoArchiveDrop(manager);
   if (archived > 0) logger.info(`Auto-archived ${archived} Drop tasks`);
 
   const jobs = startJobs(manager, config.dataDir, logger);
-  const app = createApp({ config, manager, logger });
+  const app = createApp({ config, manager, logger, sheet });
   const server = app.listen(config.port, config.host, () => {
     logger.info(
       `v${config.version} listening on http://${config.host}:${config.port} (data: ${config.dataDir})`,
@@ -32,6 +39,7 @@ async function main() {
     jobs.stop();
     server.close();
     try {
+      await sheet?.stop();
       await manager.close();
     } finally {
       process.exit(0);

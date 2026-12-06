@@ -1,5 +1,5 @@
 import { isValidTimeZone, type Settings } from '@frog/shared';
-import { useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronLeft } from '../components/Icons';
 import { api, ApiError } from '../data/api';
@@ -96,6 +96,89 @@ function NumberField({
       onBlur={save}
       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
     />
+  );
+}
+
+interface SheetStatus {
+  enabled: boolean;
+  pending?: number;
+  sending?: boolean;
+  lastSuccessAt?: string | null;
+  lastError?: string | null;
+}
+
+const when = (iso: string) =>
+  new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' });
+
+/** Google Sheet sync (server-side): its status and a full resync. */
+function SheetRow({ online }: { online: boolean }) {
+  const [status, setStatus] = useState<SheetStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const load = useCallback(async () => {
+    try {
+      setStatus(await api<SheetStatus>('/sheet'));
+    } catch {
+      setStatus(null);
+    }
+  }, []);
+  useEffect(() => {
+    if (online) void load();
+  }, [online, load]);
+
+  if (!online) {
+    return (
+      <Row label="Google Sheet" hint="Needs a connection.">
+        <span />
+      </Row>
+    );
+  }
+  if (!status) return null;
+  if (!status.enabled) {
+    return (
+      <Row label="Google Sheet" hint="Not set up on the server (see deploy/google-sheet).">
+        <span />
+      </Row>
+    );
+  }
+  const hint = status.lastError
+    ? `Last attempt failed: ${status.lastError}`
+    : status.pending
+      ? `${status.pending} waiting to send${status.lastSuccessAt ? ` · last sent ${when(status.lastSuccessAt)}` : ''}`
+      : status.lastSuccessAt
+        ? `Up to date · last sent ${when(status.lastSuccessAt)}`
+        : 'Up to date';
+
+  const resync = async () => {
+    setBusy(true);
+    try {
+      const res = await api<{ queued: number }>('/sheet/resync', { method: 'POST', body: {} });
+      showToast(`Sending ${res.queued} ${res.queued === 1 ? 'task' : 'tasks'} to the sheet`);
+      setTimeout(() => void load(), 8000);
+      await load();
+    } catch (err) {
+      showToast(err instanceof ApiError ? err.message : 'Could not start the sync.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <Row label="Google Sheet" hint={hint}>
+        <button
+          className="btn btn--secondary btn--small"
+          disabled={busy}
+          onClick={() => void resync()}
+        >
+          Sync all to Sheet
+        </button>
+      </Row>
+      {status.lastError && (
+        <p className="settings__error" role="alert">
+          Tasks stay queued and are retried automatically.
+        </p>
+      )}
+    </>
   );
 }
 
@@ -350,6 +433,7 @@ export function SettingsScreen() {
           {importError}
         </p>
       )}
+      <SheetRow online={online} />
 
       <div className="settings__signout">
         <button className="btn btn--text settings__signout-btn" onClick={() => void onSignOut()}>

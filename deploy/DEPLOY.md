@@ -95,14 +95,15 @@ Frog then opens full-screen with its own icon, and keeps working offline once it
 
 ## Everyday commands
 
-| Command                     | What it does                                                                                                                                 |
-| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `deploy/deploy.sh`          | Build, test, upload, switch to the new release, health check. If the health check fails, it switches back to the previous release by itself. |
-| `deploy/deploy.sh status`   | Service state, live release, `/api/health`                                                                                                   |
-| `deploy/deploy.sh rollback` | Go back to the previous release                                                                                                              |
-| `deploy/deploy.sh password` | Set or change the password                                                                                                                   |
-| `deploy/deploy.sh tunnel`   | Use Frog at `http://localhost:3080` over SSH                                                                                                 |
-| `deploy/deploy.sh backup`   | Copy the daily backups to `./backups/daily` on your laptop                                                                                   |
+| Command                        | What it does                                                                                                                                 |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `deploy/deploy.sh`             | Build, test, upload, switch to the new release, health check. If the health check fails, it switches back to the previous release by itself. |
+| `deploy/deploy.sh status`      | Service state, live release, `/api/health`                                                                                                   |
+| `deploy/deploy.sh rollback`    | Go back to the previous release                                                                                                              |
+| `deploy/deploy.sh password`    | Set or change the password                                                                                                                   |
+| `deploy/deploy.sh tunnel`      | Use Frog at `http://localhost:3080` over SSH                                                                                                 |
+| `deploy/deploy.sh sheet <url>` | Turn on Google Sheet sync (Apps Script URL + secret; see [google-sheet/README.md](google-sheet/README.md)). `sheet-off` turns it off.        |
+| `deploy/deploy.sh backup`      | Copy the daily backups to `./backups/daily` on your laptop                                                                                   |
 
 Logs are on the server: `ssh root@<vps-ip> journalctl -u frog -f`.
 

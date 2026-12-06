@@ -35,6 +35,9 @@ export class SyncConflictError extends Error {
 
 export class InvalidChangeError extends Error {}
 
+/** Called for every entity that changed (`all` after an import replaced the store). */
+export type ChangeListener = (kind: EntityKind | 'settings' | 'all', key: string) => void;
+
 export interface ManagerOptions {
   dataDir: string;
   /** Minimum gap between disk flushes. */
@@ -58,6 +61,7 @@ export class StoreManager {
   private flushTimer: NodeJS.Timeout | null = null;
   private writeChain: Promise<void> = Promise.resolve();
   private lastFlushError: unknown = null;
+  private readonly listeners = new Set<ChangeListener>();
   private readonly flushDelayMs: number;
   private readonly logger: Logger;
 
@@ -126,6 +130,23 @@ export class StoreManager {
       const entity = record[key];
       if (entity) record[key] = { ...entity, rev };
     }
+    this.emit(kind, key);
+  }
+
+  /** Subscribes to entity changes (sync, jobs, import). Returns an unsubscribe. */
+  onChange(listener: ChangeListener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  private emit(kind: EntityKind | 'settings' | 'all', key: string): void {
+    for (const listener of this.listeners) {
+      try {
+        listener(kind, key);
+      } catch (err) {
+        this.logger.error('Change listener failed', err);
+      }
+    }
   }
 
   sync(req: SyncRequest, now: Date = new Date()): SyncResponse {
@@ -160,6 +181,7 @@ export class StoreManager {
     this.state = { ...next, rev, epoch: newEpoch() };
     this.markDirty();
     await this.flushNow();
+    this.emit('all', '*');
     return this.state;
   }
 

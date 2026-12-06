@@ -173,6 +173,31 @@ No other users, no sharing, no teams. This is a deliberate constraint (see Non-g
 | Export the whole store as JSON; import replaces it (backed up first)                                                                                   | Live   |
 | Server backups: hourly (48 kept), daily (30 kept), before import or migration; completed tasks older than 90 days move to a yearly archive file        | Live   |
 
+### 7.10 Google Sheet sync
+
+One-way copy of every task to a Google Sheet, so a dashboard there stays current. Setup and test plan: [deploy/google-sheet/README.md](../deploy/google-sheet/README.md).
+
+| Requirement                                                                                                                                                                                         | Status                           |
+| --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
+| Every task create, edit, list change, complete and delete (from any device, including edits made offline and synced later) reaches the sheet within about 10 seconds of the server hearing about it | Built                            |
+| "Tasks" sheet, one row per task, upserted by `task_id`: title, tags (= list name), status, due, created/completed/updated, deleted (rows are never removed), quadrant, important, in_my_day         | Built                            |
+| Tasks completed over 90 days ago (moved to the yearly archive) stay in the sheet as completed, not deleted                                                                                          | Built                            |
+| Sent from the server; the Apps Script URL and shared secret live only in the server's `.env`, never in the browser or the repo                                                                      | Built                            |
+| Failed sends stay queued (survives restarts) and retry with backoff; Frog is never slowed down                                                                                                      | Built                            |
+| Settings → Google Sheet: status (up to date / waiting / last error) and **Sync all to Sheet**                                                                                                       | Built                            |
+| Dashboard (formulas only): open tasks per list, completed this week, overdue (count and list), in My Day, the Acecore list's tasks                                                                  | Built                            |
+| "Lists" sheet and a per-focus-list dashboard row                                                                                                                                                    | Planned (with focus lists, 7.11) |
+
+### 7.11 Focus lists with goals
+
+| Requirement                                                                                                                                            | Status  |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| Each list can have a goal (one line), a why (one line), a period end date and a focus flag                                                             | Planned |
+| Focus lists show first, in an order you choose; other lists sit below, collapsed                                                                       | Planned |
+| Opening a focus list shows a small banner: goal, why, days left to the period end                                                                      | Planned |
+| Set and edit these in the list's settings                                                                                                              | Planned |
+| "Lists" sheet: list_id, name, focus, goal, why, period_end, open_tasks, done_this_period; Dashboard row per focus list (goal, days left, open vs done) | Planned |
+
 ## 8. Key flows
 
 **Capture on the phone.** Tap **+** → type "Follow up with Kola ^fri" → tap **Add**. It lands in the list you're viewing (or the default list), due Friday, and shows a toast saying where it went.
@@ -210,6 +235,7 @@ Newest first. One line per user-visible change; link the commit.
 
 | Date       | Change                                                                                                                                                                                                   | Commit                |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| 2026-12-06 | Google Sheet sync: every task change is copied to a Google Sheet with a formula Dashboard; Settings → Sync all to Sheet. Focus lists with goals planned.                                                 | Built, not deployed   |
 | 2026-10-22 | Frog moved to its own domain, `frog.abzurd.com.ng` (DNS at Whogohost, Let's Encrypt certificate). Reinstall the app from the new address.                                                                | Server only           |
 | 2026-10-12 | Clearer My Day, rows and Matrix: "Needs a decision" block, visible Plan button, rows say due dates and step progress in words, quadrants explain themselves. Fixed My Day styles that were never loaded. | `881fb3a`             |
 | 2026-10-12 | Drop in evening planning ends a repeat; Agenda previews use the real quadrant colour; Drop auto-archive also clears My Day. Internal restructure (task commands, Day module, sync engine) with tests.    | `e040871`             |
