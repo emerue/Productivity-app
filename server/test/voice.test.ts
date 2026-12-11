@@ -204,6 +204,33 @@ describe('/api/voice', () => {
     expect((await s.request('GET', '/api/voice/tasks')).status).toBe(401);
   });
 
+  it('applies the voice words from Settings to titles, names and values', async () => {
+    const s = await startServer({ voiceToken: TOKEN });
+    s.manager.mutate((st) => {
+      st.settings = {
+        ...st.settings,
+        voiceWords: [
+          { from: 'ace core', to: 'Acecore' },
+          { from: 'abzurd', to: 'ABZUURD' },
+        ],
+      };
+    });
+    const add = await s.request(
+      'POST',
+      '/api/voice/tasks',
+      { title: 'Plan the ace core launch in abzurd' },
+      auth,
+    );
+    expect(add.json.say).toBe('Added “Plan the Acecore launch” to ABZUURD.');
+    const renamed = await s.request(
+      'POST',
+      '/api/voice/tasks/update',
+      { task: 'acecore launch', action: 'rename', value: 'ace core launch review' },
+      auth,
+    );
+    expect(renamed.json.say).toBe('Renamed to “Acecore launch review”.');
+  });
+
   it('adds a task that syncs to devices, then updates it by name', async () => {
     const s = await startServer({ voiceToken: TOKEN });
     const add = await s.request('POST', '/api/voice/tasks', { title: 'Buy fuel today' }, auth);

@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import express, { type Request, type Response } from 'express';
 import { rateLimit } from 'express-rate-limit';
+import { applyVoiceWords } from '@frog/shared';
 import { z } from 'zod';
 import type { Logger, StoreManager } from '../store/manager.js';
 import {
@@ -110,6 +111,9 @@ export function voiceRouter(o: {
     next();
   });
 
+  // The user's voice words ("ace core" → "Acecore") on everything said.
+  const fix = (said: string) => applyVoiceWords(said, o.manager.store.settings.voiceWords);
+
   const reply = (res: Response, r: VoiceOutcome, okStatus = 200) => {
     if (!r.ok) {
       send(res, r.status, { ok: false, say: r.say, ...(r.choices ? { choices: r.choices } : {}) });
@@ -135,7 +139,7 @@ export function voiceRouter(o: {
       send(res, 400, { ok: false, say: 'Send {"title": "..."}.' });
       return;
     }
-    reply(res, addTask(o.manager.store, body.data.title, now()), 201);
+    reply(res, addTask(o.manager.store, fix(body.data.title), now()), 201);
   });
 
   router.post('/tasks/update', (req, res) => {
@@ -147,7 +151,9 @@ export function voiceRouter(o: {
       });
       return;
     }
-    const { id, task: said, action, value = '' } = body.data;
+    const { id, action } = body.data;
+    const said = fix(body.data.task ?? '');
+    const value = fix(body.data.value ?? '');
     const store = o.manager.store;
     const at = now();
     let task;
@@ -160,7 +166,7 @@ export function voiceRouter(o: {
     } else {
       const found = findTask(
         store,
-        said!,
+        said,
         clockAt(store, at).today,
         action === 'reopen' ? 'done' : 'open',
       );

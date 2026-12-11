@@ -109,6 +109,19 @@ Say _"Frog done"_, then _"call mum"_.
 
 You can make the same kind of Shortcut for any action: put `star` or `tomorrow` in place of `done`, or `start` to start the timer.
 
+## Voice words: fix what Siri mishears
+
+Open Frog and go to **Settings → Voice**. There you add words Siri gets wrong and how Frog should write them, for example:
+
+| Heard    | Write as |
+| -------- | -------- |
+| ace core | Acecore  |
+| abzurd   | ABZUURD  |
+
+Frog fixes these in everything you say through the Shortcuts: new tasks, task names, renames and list names. The match is on whole words, in any case. "Ace Core", "ace-core" and "ace core's" all become Acecore, but "hardcore" stays as it is.
+
+Use **Try a sentence** to check a fix before you rely on it. When Siri gets a word wrong, add it here and the next task comes out right.
+
 ## Running them
 
 - **On the watch:** say _"Hey Siri, Add to Frog"_, or open the **Shortcuts** app on the watch. You can also add a Shortcuts complication to a watch face for one tap.

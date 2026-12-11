@@ -183,6 +183,11 @@ export const SettingsSchema = z.object({
     .optional(),
   quietStart: timeStr.optional(),
   quietEnd: timeStr.optional(),
+  /** Voice input fixes: heard → written ("ace core" → "Acecore"). See voicewords.ts. */
+  voiceWords: z
+    .array(z.object({ from: z.string().min(1).max(60), to: z.string().min(1).max(100) }))
+    .max(200)
+    .optional(),
   updatedAt: isoDateTime,
   rev,
 });

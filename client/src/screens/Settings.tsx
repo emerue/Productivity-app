@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Link, useNavigate } from 'react-router-dom';
 import { ChevronLeft } from '../components/Icons';
 import { NotificationSettings } from '../components/NotificationSettings';
+import { VoiceWords } from '../components/VoiceWords';
 import { api, ApiError } from '../data/api';
 import { updateSettings } from '../data/actions';
 import { useData } from '../data/store';
@@ -332,6 +333,8 @@ export function SettingsScreen() {
       </Row>
 
       <NotificationSettings />
+
+      <VoiceWords />
 
       <h2 className="settings__group">Tasks</h2>
       <Row label="Urgent when due within" htmlFor="urgency" hint="Days. Overdue always counts.">
