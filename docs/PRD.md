@@ -236,10 +236,10 @@ Add and update tasks from the Apple Watch (or iPhone) by voice: watch → Siri S
 
 | Requirement                                                                                                                                                                                             | Status |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
-| Add by dictation: "Call mum tomorrow at 3 PM" → "Call mum", tomorrow 15:00. Lands in **triage** unless it ends with "in _list_" ("… in Siren on Friday"). Answers in milliseconds                       | Built  |
-| Update by picking from today / starred / triage / recent on the watch, or by saying the task's name: done, reopen, star, unstar, today, tomorrow, another date, rename, move to a list, start the timer | Built  |
-| Every answer is one short sentence Siri can speak ("Added “Call mum” to triage, tomorrow at 3pm."); ambiguous names answer "Which one? …"                                                               | Built  |
-| Own bearer token (not the password), HTTPS only, wrong tokens locked out after 10 in 15 min, 60 requests a minute, every request and result logged                                                      | Built  |
+| Add by dictation: "Call mum tomorrow at 3 PM" → "Call mum", tomorrow 15:00. Lands in **triage** unless it ends with "in _list_" ("… in Siren on Friday"). Answers in milliseconds                       | Live   |
+| Update by picking from today / starred / triage / recent on the watch, or by saying the task's name: done, reopen, star, unstar, today, tomorrow, another date, rename, move to a list, start the timer | Live   |
+| Every answer is one short sentence Siri can speak ("Added “Call mum” to triage, tomorrow at 3pm."); ambiguous names answer "Which one? …"                                                               | Live   |
+| Own bearer token (not the password), HTTPS only, wrong tokens locked out after 10 in 15 min, 60 requests a minute, every request and result logged                                                      | Live   |
 | Voice agent: spoken instruction → Claude Code on a repo, result as a push                                                                                                                               | Idea   |
 
 ## 8. Key flows
