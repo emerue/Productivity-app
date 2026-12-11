@@ -301,6 +301,35 @@ push_off() {
   [ -e "$APP" ] && restart_and_check && say "frog is running"
 }
 
+# A new token every run: running it again is how you rotate it (old Shortcuts stop working).
+set_voice() {
+  ensure_base
+  [ -e "$APP" ] || die "Deploy a release first."
+  local token tmp domain
+  token=$(openssl rand -hex 32)
+  tmp=$(mktemp)
+  grep -Ev '^VOICE_TOKEN=' "$ENV_FILE" >"$tmp" || true
+  printf 'VOICE_TOKEN=%s\n' "$token" >>"$tmp"
+  install -m 600 -o root -g root "$tmp" "$ENV_FILE"
+  rm -f "$tmp"
+  restart_and_check && say "frog is running"
+  journalctl -u frog -n 30 --no-pager -o cat | grep -m1 'Voice on' ||
+    echo "(Voice did not report in; check: journalctl -u frog -n 50)"
+  domain=$(grep -m1 -oE 'server_name[[:space:]]+[^;[:space:]]+' /etc/nginx/sites-available/frog 2>/dev/null | awk '{print $2}')
+  say "Voice token (shown once; paste it into your Siri Shortcuts, then clear this screen)"
+  printf '\n  URL:    https://%s/api/voice/tasks\n  Header: Authorization: Bearer %s\n\n' "${domain:-<your-frog-domain>}" "$token"
+}
+
+voice_off() {
+  local tmp
+  tmp=$(mktemp)
+  grep -Ev '^VOICE_TOKEN=' "$ENV_FILE" >"$tmp" || true
+  install -m 600 -o root -g root "$tmp" "$ENV_FILE"
+  rm -f "$tmp"
+  say "Voice turned off (token removed; Shortcuts get 503 until you run deploy.sh voice)"
+  [ -e "$APP" ] && restart_and_check && say "frog is running"
+}
+
 case "${1:-}" in
   release) release "${2:-}" ;;
   password) set_password "${2:-}" ;;
@@ -311,5 +340,7 @@ case "${1:-}" in
   sheet-off) sheet_off ;;
   push) set_push ;;
   push-off) push_off ;;
+  voice) set_voice ;;
+  voice-off) voice_off ;;
   *) die "Unknown action '${1:-}'. Use release, password, rollback, status or https." ;;
 esac

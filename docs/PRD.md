@@ -230,6 +230,18 @@ Approved 6 Dec 2026. Problem: three daily views (My Day, Agenda, Matrix) overlap
 | Quiet hours 22:30–07:00; each type can be switched off in Settings                                                                                                        | Live   |
 | Settings → Notifications: turn on per device (from a tap), Send a test, Turn off; the server switches the mode at a block start even with the app closed                  | Live   |
 
+### 7.14 Voice from the watch (Siri Shortcuts)
+
+Add and update tasks from the Apple Watch (or iPhone) by voice: watch → Siri Shortcut → HTTPS → Frog. No AI; Frog's own quick-add parser. Guide: [deploy/VOICE.md](../deploy/VOICE.md).
+
+| Requirement                                                                                                                                                                                             | Status |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------ |
+| Add by dictation: "Call mum tomorrow at 3 PM" → "Call mum", tomorrow 15:00. Lands in **triage** unless it ends with "in _list_" ("… in Siren on Friday"). Answers in milliseconds                       | Built  |
+| Update by picking from today / starred / triage / recent on the watch, or by saying the task's name: done, reopen, star, unstar, today, tomorrow, another date, rename, move to a list, start the timer | Built  |
+| Every answer is one short sentence Siri can speak ("Added “Call mum” to triage, tomorrow at 3pm."); ambiguous names answer "Which one? …"                                                               | Built  |
+| Own bearer token (not the password), HTTPS only, wrong tokens locked out after 10 in 15 min, 60 requests a minute, every request and result logged                                                      | Built  |
+| Voice agent: spoken instruction → Claude Code on a repo, result as a push                                                                                                                               | Idea   |
+
 ## 8. Key flows
 
 **Capture on the phone.** Tap **+** → type "Follow up with Kola ^fri" → tap **Add**. It lands in the list you're viewing (or the default list), due Friday, and shows a toast saying where it went.
@@ -267,6 +279,7 @@ Newest first. One line per user-visible change; link the commit.
 
 | Date       | Change                                                                                                                                                                                                                                                                                                                                                                                               | Commit                |
 | ---------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- |
+| 2026-12-11 | Voice from the watch: Siri Shortcuts add tasks by dictation (dates, times, "in _list_") and update them (done, star, today, tomorrow, date, rename, list, start) through `/api/voice` with its own token.                                                                                                                                                                                            | (this commit)         |
 | 2026-12-06 | Notifications (Phase 2): web push for block start, idle nudge, due (at time and 08:00 summary) and timer overrun; quiet hours; per-type switches; `deploy.sh push`. Setup and iPhone requirements: deploy/NOTIFICATIONS.md.                                                                                                                                                                          | `0258601`             |
 | 2026-12-06 | Daily redesign (Phase 1): Now and Today replace My Day, Agenda and Matrix day to day; capture bar (#list, plain dates and times, ~estimate, * star); modes from focus lists with schedules; unfiled tasks go to a 21:00 triage, not Personal; star replaces the Matrix; one shared count-up timer with time spent; Plan hub (week, Matrix, evening plan, triage, review a list). Stars cleared once. | `233ff2c`             |
 | 2026-12-06 | Focus lists with goals: list settings (goal, why, period, focus), focus lists first and reorderable, "Other lists" collapsed, goal banner, My Day focus strip, "Lists" sheet and Dashboard block. Dialogs no longer hide under the tab bar on phones.                                                                                                                                                | `d6bb608`             |

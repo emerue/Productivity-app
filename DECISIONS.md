@@ -116,3 +116,11 @@ Small calls made while building. The brief's settled decisions are not repeated 
 ## Proposed (not built)
 
 (Features that seem missing from the brief. Listed here, not built.)
+
+## Voice (Siri Shortcuts)
+
+- **Inside Frog, not a separate service.** Frog's server is the only writer of the store, so adding a task from anywhere else would have to call Frog anyway. Edits go through `StoreManager.sync` like a device, so nothing special is needed for devices, Sheet sync or merge. Same host (frog.abzurd.com.ng), so no new DNS or certificate.
+- **Own token, not the password or a cookie.** Shortcuts can't do the cookie login well, and a token in a Shortcut must be revocable without changing the password: `deploy.sh voice` rotates it. The session cookie is deliberately not accepted on `/api/voice`.
+- **No AI in the fast path.** Siri Shortcuts time out and the quick-add parser already understands dates, times and lists, so dictation is normalised ("3 PM" → `3pm`) and parsed. Unlisted tasks go to triage, the same rule as "All lists".
+- **A list by voice only at the end** ("… in Siren", optionally before the date), so a list name inside a title ("Ask Siren team…") stays in the title.
+- **Pick on the watch, or say the name.** Choose from List is reliable on a watch, and ids avoid guessing; matching by name exists for hands-free use, asks "Which one?" on a tie, and never deletes.

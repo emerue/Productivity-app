@@ -12,6 +12,7 @@ import type { PushService } from './push/service.js';
 import type { SheetSync } from './sheet/sync.js';
 import { PushSubscriptionSchema } from '@frog/shared';
 import { backupStore } from './store/backups.js';
+import { voiceRouter } from './voice/routes.js';
 import {
   consoleLogger,
   InvalidChangeError,
@@ -82,6 +83,9 @@ export function createApp({
   });
   api.post('/login', auth.loginLimiter, auth.login);
   api.post('/logout', auth.logout);
+
+  // Siri Shortcuts: their own bearer token instead of the sign-in cookie.
+  api.use('/voice', voiceRouter({ token: config.voiceToken, manager, logger }));
 
   api.use(auth.requireAuth);
 

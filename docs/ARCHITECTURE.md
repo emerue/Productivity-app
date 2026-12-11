@@ -170,18 +170,21 @@ Commutative and idempotent, so all devices converge regardless of order:
 
 ### API (`server/src/app.ts`, all JSON, `Cache-Control: no-store`)
 
-| Method | Path                | Auth                                        | Purpose                                                                          |
-| ------ | ------------------- | ------------------------------------------- | -------------------------------------------------------------------------------- |
-| GET    | `/api/health`       | no                                          | `{ ok, rev, version }` for deploy checks                                         |
-| POST   | `/api/login`        | no (rate-limited: 5 failures / 15 min / IP) | password → signed session cookie                                                 |
-| POST   | `/api/logout`       | no                                          | clear cookie                                                                     |
-| GET    | `/api/session`      | yes                                         | check session                                                                    |
-| GET    | `/api/store`        | yes                                         | full store (first load, epoch change)                                            |
-| POST   | `/api/sync`         | yes                                         | push changes, get changes since rev                                              |
-| GET    | `/api/export`       | yes                                         | download the store as JSON                                                       |
-| POST   | `/api/import`       | yes                                         | replace the store (validated, migrated, backed up first, new epoch)              |
-| GET    | `/api/sheet`        | yes                                         | Google Sheet sync status (`enabled`, `pending`, `lastSuccessAt`, `lastError`, …) |
-| POST   | `/api/sheet/resync` | yes                                         | queue every task for the sheet (409 when sync is off)                            |
+| Method | Path                      | Auth                                        | Purpose                                                                                                  |
+| ------ | ------------------------- | ------------------------------------------- | -------------------------------------------------------------------------------------------------------- |
+| GET    | `/api/health`             | no                                          | `{ ok, rev, version }` for deploy checks                                                                 |
+| POST   | `/api/login`              | no (rate-limited: 5 failures / 15 min / IP) | password → signed session cookie                                                                         |
+| POST   | `/api/logout`             | no                                          | clear cookie                                                                                             |
+| GET    | `/api/session`            | yes                                         | check session                                                                                            |
+| GET    | `/api/store`              | yes                                         | full store (first load, epoch change)                                                                    |
+| POST   | `/api/sync`               | yes                                         | push changes, get changes since rev                                                                      |
+| GET    | `/api/export`             | yes                                         | download the store as JSON                                                                               |
+| POST   | `/api/import`             | yes                                         | replace the store (validated, migrated, backed up first, new epoch)                                      |
+| GET    | `/api/sheet`              | yes                                         | Google Sheet sync status (`enabled`, `pending`, `lastSuccessAt`, `lastError`, …)                         |
+| POST   | `/api/sheet/resync`       | yes                                         | queue every task for the sheet (409 when sync is off)                                                    |
+| GET    | `/api/voice/tasks`        | bearer `VOICE_TOKEN`                        | open tasks for a watch picker (`?view=today\|starred\|triage\|recent`)                                   |
+| POST   | `/api/voice/tasks`        | bearer `VOICE_TOKEN`                        | add a task from dictation (`{ title }`)                                                                  |
+| POST   | `/api/voice/tasks/update` | bearer `VOICE_TOKEN`                        | `{ id or task, action, value? }`: done, reopen, star, unstar, today, tomorrow, date, rename, list, start |
 
 Everything else serves the built client: hashed `assets/` immutable for a year; `index.html`, `sw.js` and the manifest never cached.
 
@@ -218,6 +221,14 @@ Off unless `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` and `VAPID_SUBJECT` are all i
 - **Service** (`service.ts`): every minute: switch the mode when a block starts (`scheduledMode`, stamped like any settings change, so every device follows), then send what's due to every `store.pushSubscriptions` entry with `web-push` (TTL 15 min, urgency high). 404/410 removes the subscription. Sent keys and the last timer change live in `data/push-state.json` (3 days), so restarts don't repeat.
 - **API:** `GET /api/push` (enabled, public key, devices), `POST /api/push/subscribe` (a PushSubscription + device name), `/unsubscribe`, `/test`. Subscriptions are server-only.
 - **Client:** the service worker shows the payload (`title`, `body`, `tag`, `url`, `startUrl`) with a **Start** action when `startUrl` is set (`/focus/<task>` starts it); taps open `url`. `NotificationSettings` subscribes from a tap (iOS requirement) with the VAPID public key.
+
+### Voice (`server/src/voice/`)
+
+Siri Shortcuts on the watch or phone. Off (503) unless `VOICE_TOKEN` (32+ chars) is in `.env`; `deploy.sh voice` makes a new one on the server and prints it once (running it again rotates it). Guide and Shortcut steps: [deploy/VOICE.md](../deploy/VOICE.md).
+
+- **Logic** (`logic.ts`, pure): `normaliseSpoken` turns dictation into quick-add input ("3 PM" → `3pm`, drops "at/on/next" before a date or time, a trailing "in _list_" before the date files the task). `addTask` runs `parseQuickAdd` + `createFromQuickAdd` with `triage: true`, so an unlisted task waits for triage as in "All lists". `findTask` matches what was said: exact > prefix > all words; a tie goes to the one due by today, else 409 with up to five choices. `applyAction` maps each action to an existing command (`complete`, `reopen`, `toggleStar`, `update`, `startTimer`). `viewTasks` labels tasks uniquely for Shortcuts' Choose from List (`items`: label → id, `titles`).
+- **Routes** (`routes.ts`): mounted before the cookie check; bearer token compared on SHA-256 digests with `timingSafeEqual`. Edits are committed through `StoreManager.sync` like a device's, so revs, merge rules, Sheet sync and every device's next sync see them. Every response has `say`, one sentence for Siri.
+- **Limits and logs:** 401s count toward 10 per 15 min per IP (then 429), 60 requests a minute overall. One `voice {...}` JSON line per request in the journal: method, path, IP, status, ms, what was said, action, result. Never the token.
 
 ### Auth and security
 
@@ -303,6 +314,7 @@ Token kind and parsing in `shared/src/quickadd.ts`, chip label in `QuickAdd.tsx`
 
 | Date       | Change                                                                                                                                                                                                                                                                                                                                       |
 | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2026-12-11 | Voice: `server/src/voice/` (logic, routes), `/api/voice/*` with `Config.voiceToken` (`VOICE_TOKEN`), `deploy.sh voice`/`voice-off`. Sheet tests pin `Date` to their fixture time (they broke once the real date passed it).                                                                                                                  |
 | 2026-12-06 | Phase 2: `server/src/push/` (rules, service, `web-push`), `/api/push*`, `Config.push`, settings `notify`/`quietStart`/`quietEnd`, service-worker `push` handler, `NotificationSettings`, `deploy.sh push`/`push-off`, `data/push-state.json`.                                                                                                |
 | 2026-12-06 | Daily redesign Phase 1: schema v2 + migration, `shared/now.ts`, timer/mode/triage/star commands, Now/Today/PlanHub/Triage screens, capture bar, `lib/daily.ts`; My Day, Focus screen and the device-local timer removed. Sheet Tasks columns `time_spent_minutes`, `estimate_minutes`, `due_time`; focus-session changes re-send their task. |
 | 2026-12-06 | Focus lists: List fields, `groupLists`/`listProgress`/`daysLeft` in `shared/lists.ts`, `updateListDetails`/`reorderFocusLists` commands, `ListSettings`, `lib/listGroups.ts`, Lists sheet + `listRow`, queue file v2, Dashboard Focus block. `Modal` renders in a portal.                                                                    |

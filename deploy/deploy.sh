@@ -13,6 +13,8 @@
 #   deploy/deploy.sh sheet-off         turn Google Sheet sync off
 #   deploy/deploy.sh push              turn on push notifications (keys made on the server)
 #   deploy/deploy.sh push-off          turn push notifications off
+#   deploy/deploy.sh voice             new token for Siri Shortcuts (/api/voice); shown once
+#   deploy/deploy.sh voice-off         turn the voice routes off
 #
 # Needs: bash (Git Bash on Windows), node, npm, tar, ssh, scp.
 # Target server: FROG_HOST in deploy/deploy.env (not committed), e.g.
@@ -109,6 +111,8 @@ case "${1:-release}" in
   sheet-off) remote sheet-off ;;
   push) remote push ;;
   push-off) remote push-off ;;
+  voice) remote voice ;;
+  voice-off) remote voice-off ;;
 
   rollback) remote rollback ;;
   status) remote status ;;

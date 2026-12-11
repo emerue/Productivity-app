@@ -18,6 +18,8 @@ export interface Config {
   sheet: { url: string; secret: string } | null;
   /** Web push (VAPID keys). Null = notifications off. */
   push: { publicKey: string; privateKey: string; subject: string } | null;
+  /** Bearer token for /api/voice (Siri Shortcuts). Null = voice off. */
+  voiceToken: string | null;
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -72,6 +74,10 @@ export async function loadConfig(env: NodeJS.ProcessEnv = process.env): Promise<
   if (vapid[2] && !/^(mailto:|https:\/\/)/.test(vapid[2])) {
     throw new Error('VAPID_SUBJECT must be a mailto: or https:// address.');
   }
+  const voiceToken = env.VOICE_TOKEN?.trim() ?? '';
+  if (voiceToken && voiceToken.length < 32) {
+    throw new Error('VOICE_TOKEN must be at least 32 characters (deploy.sh voice).');
+  }
   if (sheetSecret && sheetSecret.length < 24) {
     throw new Error('SHEET_SECRET must be at least 24 characters (openssl rand -hex 32).');
   }
@@ -90,5 +96,6 @@ export async function loadConfig(env: NodeJS.ProcessEnv = process.env): Promise<
     version: readVersion(),
     sheet: sheetUrl ? { url: sheetUrl, secret: sheetSecret } : null,
     push: vapid[0] ? { publicKey: vapid[0], privateKey: vapid[1], subject: vapid[2] } : null,
+    voiceToken: voiceToken || null,
   };
 }

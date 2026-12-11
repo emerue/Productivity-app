@@ -31,7 +31,7 @@ export async function openManager(dataDir?: string): Promise<StoreManager> {
 export const PASSWORD = 'correct horse';
 const hash = bcrypt.hashSync(PASSWORD, 4);
 
-export async function startServer() {
+export async function startServer(overrides: Partial<Config> = {}) {
   const dataDir = await tempDir();
   const manager = await openManager(dataDir);
   const config: Config = {
@@ -46,6 +46,8 @@ export async function startServer() {
     version: '1.0.0-test',
     sheet: null,
     push: null,
+    voiceToken: null,
+    ...overrides,
   };
   const app = createApp({ config, manager, logger: quietLogger });
   const server = app.listen(0, '127.0.0.1');
@@ -58,13 +60,14 @@ export async function startServer() {
     method: string,
     url: string,
     body?: unknown,
-    opts: { raw?: string } = {},
+    opts: { raw?: string; headers?: Record<string, string> } = {},
   ) => {
     const res = await fetch(base + url, {
       method,
       headers: {
         ...(body !== undefined || opts.raw ? { 'content-type': 'application/json' } : {}),
         ...(cookie ? { cookie } : {}),
+        ...opts.headers,
       },
       body: opts.raw ?? (body === undefined ? undefined : JSON.stringify(body)),
     });

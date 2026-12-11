@@ -5,7 +5,7 @@ import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { loadConfig } from '../src/config.js';
 import { isArchivedCompletion, listRow, taskRow } from '../src/sheet/rows.js';
 import { SheetSync } from '../src/sheet/sync.js';
@@ -14,6 +14,15 @@ import { openManager, quietLogger, startServer, tempDir } from './helpers.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const NOW = new Date('2026-12-06T10:00:00.000Z'); // 11:00 in Lagos, logical day 2026-12-06
+
+// Fixtures carry fixed timestamps; the seeded store must not be newer than them,
+// or last-write-wins drops the fixture edits once the real date passes NOW.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 function push(manager: StoreManager, changes: Partial<SyncRequest['changes']>): void {
   manager.sync({

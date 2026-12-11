@@ -24,6 +24,7 @@ async function main() {
     ? await PushService.start({ vapid: config.push, manager, dataDir: config.dataDir, logger })
     : null;
   if (push) logger.info('Push notifications on');
+  if (config.voiceToken) logger.info('Voice on (/api/voice)');
 
   const archived = autoArchiveDrop(manager);
   if (archived > 0) logger.info(`Auto-archived ${archived} Drop tasks`);
